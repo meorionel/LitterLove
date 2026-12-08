@@ -1,5 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { sampleSchema, type ListQuery, type Sample, type SleepReport, type Upload } from "../validation/data";
+import { sampleSchema, type InfoQuery, type InfoType, type ListQuery, type Sample, type SleepReport, type Upload } from "../validation/data";
 
 type StoredSample = Sample & { collector_id: string };
 type StoredSleepReport = SleepReport & { id: number; collector_id: string };
@@ -38,6 +38,21 @@ export class DataModel {
 
   sleepReports(query: ListQuery) {
     return this.list<StoredSleepReport>("sleep_reports", "id", "first_seen", query);
+  }
+
+  info(type: InfoType, query: InfoQuery) {
+    const conditions: string[] = [];
+    const bindings: SQLQueryBindings[] = [];
+    for (const column of ["collector_id", "device_key"] as const) {
+      if (query[column] !== undefined) { conditions.push(`${column} = ?`); bindings.push(query[column]); }
+    }
+    // The controller validates type against sampleSchema's field names before it becomes an SQL identifier.
+    const row = this.db.query<{
+      value: Sample[InfoType]; collector_id: string; device_key: string | null; bucket: number; captured_at: number;
+    }, SQLQueryBindings[]>(`SELECT "${type}" AS value, collector_id, device_key, bucket, captured_at
+      FROM samples ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""}
+      ORDER BY bucket DESC, captured_at DESC, rowid DESC LIMIT 1`).get(...bindings);
+    return row ? { type, ...row } : null;
   }
 
   private list<T extends Record<string, unknown>>(table: "samples" | "sleep_reports", cursor: "bucket" | "id", time: "bucket" | "first_seen", query: ListQuery) {

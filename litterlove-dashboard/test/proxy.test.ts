@@ -23,13 +23,54 @@ describe("read-only backend proxy", () => {
     );
     assert.equal(request.apiKey, "a".repeat(64));
   });
-  it("only permits the three documented HTTP endpoints", () => {
+  it("permits single-field queries with source filters and a deployment base path", () => {
+    const request = parseProxyRequest({
+      ...input,
+      baseUrl: "https://example.com/server",
+      path: "/api/info/bpm",
+      query: { collector_id: "a&b", device_key: "band" },
+    });
+    assert.equal(
+      request.url.toString(),
+      "https://example.com/server/api/info/bpm?collector_id=a%26b&device_key=band",
+    );
+    for (const type of [
+      "steps",
+      "battery",
+      "charging",
+      "status",
+      "phone_foreground_package",
+    ]) {
+      assert.equal(
+        parseProxyRequest({ ...input, path: `/api/info/${type}`, query: {} })
+          .url.pathname,
+        `/api/info/${type}`,
+      );
+    }
+  });
+  it("rejects pagination and time filters on single-field queries", () => {
+    for (const key of ["from", "to", "after", "limit"]) {
+      assert.throws(() =>
+        parseProxyRequest({
+          ...input,
+          path: "/api/info/bpm",
+          query: { [key]: 1 },
+        }),
+      );
+    }
+  });
+  it("only permits documented HTTP endpoints and field names", () => {
     for (const path of [
       "https://evil.example",
       "//evil.example",
       "/ws",
       "/api/../secrets",
       "/api/samples?x=y",
+      "/api/info/unknown",
+      "/api/info/constructor",
+      "/api/info/bpm/../../secrets",
+      "/api/info/bpm?apiKey=secret",
+      "/api/info/%62pm",
     ]) {
       assert.throws(() => parseProxyRequest({ ...input, path }));
     }

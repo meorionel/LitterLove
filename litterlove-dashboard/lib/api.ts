@@ -2,9 +2,51 @@ import type {
   ApiResponse,
   Connection,
   EndpointPath,
+  InfoReading,
   PageResult,
   Query,
+  Sample,
 } from "./types";
+
+const currentInfoTypes = [
+  "bpm",
+  "steps",
+  "battery",
+  "charging",
+  "connected",
+  "sleeping",
+  "status",
+  "phone_screen_interactive",
+  "phone_foreground_label",
+  "phone_foreground_package",
+] as const;
+export type CurrentInfo = {
+  [K in (typeof currentInfoTypes)[number]]: InfoReading<Sample[K]> | null;
+};
+
+export async function getCurrentInfo(
+  connection: Connection,
+  signal?: AbortSignal,
+): Promise<CurrentInfo> {
+  const query: Query = connection.deviceKey
+    ? { device_key: connection.deviceKey }
+    : {};
+  const entries = await Promise.all(
+    currentInfoTypes.map(
+      async (type) =>
+        [
+          type,
+          await getData<InfoReading<Sample[typeof type]> | null>(
+            connection,
+            `/api/info/${type}`,
+            query,
+            signal,
+          ),
+        ] as const,
+    ),
+  );
+  return Object.fromEntries(entries) as CurrentInfo;
+}
 
 export async function callApi<T>(
   connection: Connection,

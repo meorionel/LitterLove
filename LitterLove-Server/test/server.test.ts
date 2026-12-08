@@ -29,7 +29,7 @@ function connect(socket: Socket) {
 }
 
 test("every transport request is authenticated, including polling session requests", async () => {
-  for (const path of ["/", "/api/samples?collector_id=phone-a", "/api/sleep-reports?collector_id=phone-a", "/socket.io/?EIO=4&transport=polling", "/socket.io/?EIO=4&transport=websocket", "/socket.io/socket.io.js", "/unknown"]) {
+  for (const path of ["/", "/api/info/bpm", "/api/samples?collector_id=phone-a", "/api/sleep-reports?collector_id=phone-a", "/socket.io/?EIO=4&transport=polling", "/socket.io/?EIO=4&transport=websocket", "/socket.io/socket.io.js", "/unknown"]) {
     expect((await fetch(url + path)).status).toBe(401);
   }
   for (const transport of ["websocket", "polling"] as const) {
@@ -60,6 +60,11 @@ test("real Socket.IO websocket, polling and upgrade clients upload, retry and qu
     const response = await fetch(url + `/api/samples?collector_id=${collector_id}`, { headers: { authorization: `Bearer ${apiKey}` } });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, data: { items: [sample] } });
+    const info = await fetch(url + `/api/info/bpm?collector_id=${collector_id}`, { headers: { authorization: `Bearer ${apiKey}` } });
+    expect(info.status).toBe(200);
+    expect(await info.json()).toEqual({ ok: true, data: {
+      type: "bpm", value: 72, collector_id, device_key: "band-a", bucket: 1800000000000, captured_at: 1800000020000,
+    } });
     const reports = await socket.timeout(2000).emitWithAck("sleep-reports:list", { collector_id });
     expect(reports.data.items).toHaveLength(1);
     if (transport === "upgrade") {

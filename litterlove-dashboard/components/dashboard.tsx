@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useConnection } from "./connection-provider";
 import { HealthChart, SleepEmpty } from "./health-chart";
-import { getAllPages } from "@/lib/api";
+import { getAllPages, getCurrentInfo, type CurrentInfo } from "@/lib/api";
 import {
   duration,
   number,
@@ -59,6 +59,7 @@ const ranges = {
 };
 type Range = keyof typeof ranges;
 type Snapshot = {
+  info: CurrentInfo;
   samples: Sample[];
   sleeps: SleepReport[];
   from: number;
@@ -85,7 +86,8 @@ function useHealthData(connection: Connection, range: Range, auto: boolean) {
         ...(connection.deviceKey ? { device_key: connection.deviceKey } : {}),
       };
       try {
-        const [samples, reports] = await Promise.all([
+        const [info, samples, reports] = await Promise.all([
+          getCurrentInfo(connection, controller.signal),
           getAllPages<Sample>(
             connection,
             "/api/samples",
@@ -103,6 +105,7 @@ function useHealthData(connection: Connection, range: Range, auto: boolean) {
         ]);
         if (!cancelled) {
           setData({
+            info,
             samples,
             sleeps: reports.filter(
               (row) => row.end * 1000 >= from && row.bed * 1000 <= to,
@@ -202,7 +205,8 @@ function DashboardContent({
     auto,
   );
   const summary = summarize(data?.samples ?? []);
-  const latest = summary.latest;
+  const info = data?.info;
+  const latest = info?.status;
   const fresh =
     !!latest && !!data && data.updatedAt - latest.captured_at < 5 * 60000;
   const totalSleep = data ? sleepDuration(data.sleeps, data.from, data.to) : 0;
@@ -315,23 +319,23 @@ function DashboardContent({
             <Metric
               icon={Heart}
               label="最新心率"
-              value={number(latest?.bpm)}
+              value={number(info?.bpm?.value)}
               unit="bpm"
               note={
-                summary.averageBpm == null
+                info?.bpm?.value == null
                   ? "等待采集端上报心率"
-                  : `时段平均 ${summary.averageBpm} bpm · ${fresh ? "最新读数" : "历史读数"}`
+                  : `${summary.averageBpm == null ? "所选时段暂无心率记录" : `时段平均 ${summary.averageBpm} bpm`} · ${time(info.bpm.captured_at, true)}`
               }
               featured
             />
             <Metric
               icon={Footprints}
               label="最新累计步数"
-              value={number(summary.steps)}
+              value={number(info?.steps?.value)}
               unit="步"
               note={
-                latest
-                  ? `取最新记录 · ${time(latest.bucket, true)}`
+                info?.steps
+                  ? `最新记录 · ${time(info.steps.bucket, true)}`
                   : "步数是累计值，不跨记录相加"
               }
             />
@@ -349,14 +353,14 @@ function DashboardContent({
               }
             />
             <Metric
-              icon={latest?.charging === 1 ? BatteryCharging : Battery}
+              icon={info?.charging?.value === 1 ? BatteryCharging : Battery}
               label="手环电量"
-              value={number(summary.battery)}
+              value={number(info?.battery?.value)}
               unit="%"
               note={
-                latest?.charging === 1
+                info?.charging?.value === 1
                   ? "设备正在充电"
-                  : latest?.charging === 0
+                  : info?.charging?.value === 0
                     ? "当前未充电"
                     : "充电状态暂无数据"
               }
@@ -410,9 +414,9 @@ function DashboardContent({
                     icon={Wifi}
                     label="手环连接"
                     value={
-                      latest?.connected === 1
+                      info?.connected?.value === 1
                         ? "已连接"
-                        : latest?.connected === 0
+                        : info?.connected?.value === 0
                           ? "已断开"
                           : "暂无数据"
                     }
@@ -421,9 +425,9 @@ function DashboardContent({
                     icon={Moon}
                     label="睡眠状态"
                     value={
-                      latest?.sleeping === 1
+                      info?.sleeping?.value === 1
                         ? "睡眠中"
-                        : latest?.sleeping === 0
+                        : info?.sleeping?.value === 0
                           ? "清醒"
                           : "暂无数据"
                     }
@@ -432,9 +436,9 @@ function DashboardContent({
                     icon={Smartphone}
                     label="手机屏幕"
                     value={
-                      latest?.phone_screen_interactive === 1
+                      info?.phone_screen_interactive?.value === 1
                         ? "亮屏"
-                        : latest?.phone_screen_interactive === 0
+                        : info?.phone_screen_interactive?.value === 0
                           ? "息屏"
                           : "暂无数据"
                     }
@@ -442,7 +446,7 @@ function DashboardContent({
                   <StatusRow
                     icon={Activity}
                     label="采集状态"
-                    value={latest ? statuses[latest.status] : "等待上报"}
+                    value={latest ? statuses[latest.value] : "等待上报"}
                   />
                 </div>
                 <div className="mt-4 rounded-lg bg-muted/70 p-3">
@@ -451,10 +455,10 @@ function DashboardContent({
                   </p>
                   <p
                     className="mt-1.5 truncate text-xs"
-                    title={latest?.phone_foreground_package ?? undefined}
+                    title={info?.phone_foreground_package?.value ?? undefined}
                   >
-                    {latest?.phone_foreground_label ||
-                      latest?.phone_foreground_package ||
+                    {info?.phone_foreground_label?.value ||
+                      info?.phone_foreground_package?.value ||
                       "暂无数据"}
                   </p>
                 </div>

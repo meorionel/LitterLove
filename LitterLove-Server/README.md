@@ -83,10 +83,25 @@ Socket.IO 业务结果通过 ack 返回。三个业务事件均必须提供 ack 
 | 方法与路径 | 请求参数 | 成功时的 `data` |
 | --- | --- | --- |
 | `GET /` | 无 | `service` 为 `litterlove-server`，`status` 为 `ok` |
+| `GET /api/info/:type` | 可选 `collector_id`、`device_key` | 最新分钟记录中的单个字段及记录来源，见下文 |
 | `GET /api/samples` | 查询参数，见下表 | 分钟记录列表 `items` 和分页游标 `next_after` |
 | `GET /api/sleep-reports` | 查询参数，见下表 | 睡眠片段列表 `items` 和分页游标 `next_after` |
 
 上传通过 `/ws` 或 Socket.IO 提供，没有 HTTP 上传接口。
+
+### 单项数据查询
+
+`GET /api/info/bpm` 单独查询心率，`GET /api/info/steps` 查询步数，`GET /api/info/battery` 查询电量。`type` 支持下方“分钟记录字段”表中的全部字段名，区分大小写；未知类型返回 HTTP 400（`INVALID_REQUEST`）。请求需携带 API Key。
+
+默认查询所有采集端，可通过 `?collector_id=phone-a&device_key=band-a` 精确筛选，两个条件均可单独使用。不接受其他查询参数。
+
+按 `bucket`、`captured_at` 从新到旧选取一条记录；两者相同时选取最后入库的记录。历史补传不会覆盖时间更新的记录。仅返回指定字段和来源信息，例如：
+
+```json
+{"ok":true,"data":{"type":"bpm","value":72,"collector_id":"phone-a","device_key":"band-a","bucket":1800000000000,"captured_at":1800000020000}}
+```
+
+`bucket` 和 `captured_at` 是记录的分钟时间和采集时间，单位为 Unix 毫秒；需要读数本身的观测时间时可单独查询对应的 `*_at` 字段。最新记录的目标字段为空时 `value` 为 `null`，不回退至旧记录，数值 `0` 正常返回。没有匹配记录时返回 `{"ok":true,"data":null}`。
 
 ### 原生 WebSocket（LSPosed 使用）
 

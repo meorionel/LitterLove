@@ -19,10 +19,23 @@ import {
 } from "lucide-react";
 import { useConnection } from "./connection-provider";
 import { callApi } from "@/lib/api";
-import type { Connection, EndpointPath, Query } from "@/lib/types";
+import {
+  infoTypes,
+  type Connection,
+  type EndpointPath,
+  type InfoType,
+  type Query,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -46,6 +59,13 @@ const endpoints: {
     title: "服务健康检查",
     description: "验证 API Key，检查服务是否正常运行。",
     icon: Radio,
+  },
+  {
+    path: "/api/info/bpm",
+    title: "单项最新数据",
+    description:
+      "按字段查询最新心率、步数、电量或设备状态，附带来源和记录时间。",
+    icon: Braces,
   },
   {
     path: "/api/samples",
@@ -99,7 +119,22 @@ const parameters = [
     placeholder: "100",
   },
 ];
-const examples: Record<EndpointPath, unknown> = {
+const infoExampleValues: Partial<Record<InfoType, string | number>> = {
+  bpm: 72,
+  steps: 3200,
+  battery: 85,
+  charging: 0,
+  connected: 1,
+  sleeping: 0,
+  status: "ok",
+  device_key: "your-device-key",
+  phone_screen_interactive: 1,
+  phone_foreground_label: "示例应用",
+  phone_foreground_package: "com.example.app",
+  bucket: 1764547200000,
+  captured_at: 1764547205000,
+};
+const examples: Partial<Record<EndpointPath, unknown>> = {
   "/": { ok: true, data: { service: "litterlove-server", status: "ok" } },
   "/api/samples": {
     ok: true,
@@ -153,7 +188,25 @@ type Result = {
 
 function Explorer({ connection }: { connection: Connection }) {
   const [path, setPath] = useState<EndpointPath>("/api/samples");
-  const endpoint = endpoints.find((item) => item.path === path)!;
+  const isInfo = path.startsWith("/api/info/");
+  const infoType = path.slice("/api/info/".length) as InfoType;
+  const endpoint = endpoints.find(
+    (item) => item.path === (isInfo ? "/api/info/bpm" : path),
+  )!;
+  const activeParameters = isInfo ? parameters.slice(0, 2) : parameters;
+  const example = isInfo
+    ? {
+        ok: true,
+        data: {
+          type: infoType,
+          value: infoExampleValues[infoType] ?? null,
+          collector_id: "your-collector-id",
+          device_key: "your-device-key",
+          bucket: 1764547200000,
+          captured_at: 1764547205000,
+        },
+      }
+    : examples[path];
   const [query, setQuery] = useState<Query>({
     device_key: connection.deviceKey ?? "",
     from: "",
@@ -170,7 +223,11 @@ function Explorer({ connection }: { connection: Connection }) {
     path === "/"
       ? {}
       : Object.fromEntries(
-          Object.entries(query).filter(([, value]) => value !== ""),
+          Object.entries(query).filter(
+            ([key, value]) =>
+              value !== "" &&
+              activeParameters.some((parameter) => parameter.key === key),
+          ),
         );
   const url = new URL(connection.baseUrl + path);
   Object.entries(activeQuery).forEach(([key, value]) =>
@@ -238,17 +295,17 @@ function Explorer({ connection }: { connection: Connection }) {
           API Key 已配置
         </Badge>
       </div>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {endpoints.map(({ path: itemPath, title, description, icon: Icon }) => (
           <button
             type="button"
             key={itemPath}
             disabled={busy}
             onClick={() => selectEndpoint(itemPath)}
-            aria-pressed={path === itemPath}
+            aria-pressed={endpoint.path === itemPath}
             className={cn(
               "endpoint-card",
-              path === itemPath && "endpoint-card-active",
+              endpoint.path === itemPath && "endpoint-card-active",
             )}
           >
             <span className="flex items-center justify-between">
@@ -257,7 +314,7 @@ function Explorer({ connection }: { connection: Connection }) {
             </span>
             <span className="mt-4 block text-sm font-medium">{title}</span>
             <code className="mt-1.5 block text-[11px] text-muted-foreground">
-              {itemPath}
+              {itemPath === "/api/info/bpm" ? "/api/info/:type" : itemPath}
             </code>
             <span className="mt-3 block text-xs leading-5 text-muted-foreground">
               {description}
@@ -303,7 +360,7 @@ function Explorer({ connection }: { connection: Connection }) {
               <div>
                 <h3 className="mb-3 text-xs font-medium">查询参数</h3>
                 <div className="divide-y">
-                  {parameters.map((item) => (
+                  {activeParameters.map((item) => (
                     <div key={item.key} className="py-3 first:pt-0">
                       <div className="flex items-center gap-2">
                         <code className="text-xs">{item.key}</code>
@@ -321,10 +378,12 @@ function Explorer({ connection }: { connection: Connection }) {
                   ))}
                 </div>
                 <p className="rounded-lg bg-accent p-3 text-[11px] leading-5 text-accent-foreground">
-                  {path === "/api/samples"
-                    ? "全局查询按唯一记录游标分页，指定 collector_id 时按 bucket 分页；from / to 筛选 bucket。"
-                    : "按服务端 id 升序分页，from / to 筛选 first_seen。睡眠 bed / end 的单位为秒。"}{" "}
-                  next_after 为 null 时表示最后一页。
+                  {isInfo
+                    ? "type 为分钟记录字段名，区分大小写。返回最新记录的字段值，不回退到旧读数；空值为 value: null，无匹配记录为 data: null，未知类型返回 400。bucket / captured_at 的单位为 Unix 毫秒。此接口不分页。"
+                    : path === "/api/samples"
+                      ? "全局查询按唯一记录游标分页，指定 collector_id 时按 bucket 分页；from / to 筛选 bucket。"
+                      : "按服务端 id 升序分页，from / to 筛选 first_seen。睡眠 bed / end 的单位为秒。"}{" "}
+                  {!isInfo && "next_after 为 null 时表示最后一页。"}
                 </p>
               </div>
             )}
@@ -337,7 +396,7 @@ function Explorer({ connection }: { connection: Connection }) {
                 </span>
               </summary>
               <pre className="code-block mt-4 max-h-80 overflow-auto">
-                {JSON.stringify(examples[path], null, 2)}
+                {JSON.stringify(example, null, 2)}
               </pre>
             </details>
           </CardContent>
@@ -360,6 +419,39 @@ function Explorer({ connection }: { connection: Connection }) {
             </CardHeader>
             <CardContent>
               <form onSubmit={send} className="space-y-5">
+                {isInfo && (
+                  <div className="space-y-2">
+                    <label id="info-type-label" className="text-xs font-medium">
+                      数据字段（type）
+                    </label>
+                    <Select
+                      value={infoType}
+                      disabled={busy}
+                      items={infoTypes.map((value) => ({
+                        value,
+                        label: value,
+                      }))}
+                      onValueChange={(value) => {
+                        if (value)
+                          selectEndpoint(`/api/info/${value as InfoType}`);
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-labelledby="info-type-label"
+                        className="w-full font-mono text-xs"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {infoTypes.map((type) => (
+                          <SelectItem key={type} value={type}>
+                            {type}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3">
                   <span className="method-badge">GET</span>
                   <code
@@ -372,7 +464,7 @@ function Explorer({ connection }: { connection: Connection }) {
                 </div>
                 {path !== "/" && (
                   <div className="space-y-3">
-                    {parameters.map((item) => (
+                    {activeParameters.map((item) => (
                       <div
                         key={item.key}
                         className="grid grid-cols-[108px_minmax(0,1fr)] items-center gap-2"

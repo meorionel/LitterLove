@@ -55,6 +55,14 @@ export const listSchema = z.object({
     z.number().int().min(1).max(500).default(100)),
 }).strict().refine(query => query.from === undefined || query.to === undefined || query.from <= query.to, "Invalid time range");
 
+export const infoTypeSchema = sampleSchema.keyof();
+export const infoQuerySchema = z.object({
+  collector_id: listSchema.shape.collector_id,
+  device_key: listSchema.shape.device_key,
+}).strict();
+
+export type InfoType = z.infer<typeof infoTypeSchema>;
+export type InfoQuery = z.infer<typeof infoQuerySchema>;
 export type Sample = z.infer<typeof sampleSchema>;
 export type SleepReport = z.infer<typeof sleepReportSchema>;
 export type Upload = z.infer<typeof uploadSchema>;
