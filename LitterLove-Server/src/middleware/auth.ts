@@ -8,8 +8,8 @@ export class ApiKeyAuth {
   private readonly keyHash: Buffer;
 
   constructor(key: string) {
-    if (key.length < 32 || key.trim() !== key || /\s/.test(key)) {
-      throw new Error("API_KEY must contain at least 32 characters without whitespace");
+    if (key.length < 32 || key.length > 4096 || key.trim() !== key || /\s/.test(key)) {
+      throw new Error("API_KEY must contain 32 to 4096 characters without whitespace");
     }
     this.keyHash = digest(key);
   }

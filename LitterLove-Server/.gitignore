@@ -7,6 +7,10 @@
 
 # testing
 /coverage
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 
 # next.js
 /.next/

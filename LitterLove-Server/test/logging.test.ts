@@ -25,8 +25,10 @@ describe("structured logging", () => {
   test("logs success, missing routes and errors without queries or headers", async () => {
     const { logger, lines } = capture();
     const key = "logging-test-key-01234567890123456789";
-    const app = createApp({ logger, auth: new ApiKeyAuth(key) }).get("/failure", () => { throw new Error("private payload"); });
-    for (const [path, status] of [["/", 200], ["/missing", 404], ["/failure", 500]] as const) {
+    const app = createApp({ logger, auth: new ApiKeyAuth(key) })
+      .get("/failure", () => { throw new Error("private payload"); })
+      .get("/explicit-response", () => Response.json({ ok: false }, { status: 400 }));
+    for (const [path, status] of [["/", 200], ["/missing", 404], ["/failure", 500], ["/explicit-response", 400]] as const) {
       const response = await app.handle(new Request(`http://localhost${path}?apiKey=query-secret`, {
         headers: { authorization: `Bearer ${key}`, "private-header": "header-secret" },
       }));
@@ -36,8 +38,9 @@ describe("structured logging", () => {
     }
     await Bun.sleep(5);
     const requests = lines.map(line => JSON.parse(line)).filter(line => line.msg === "http.request");
-    expect(requests.map(line => line.status)).toEqual([200, 404, 500]);
+    expect(requests.map(line => line.status)).toEqual([200, 404, 500, 400]);
     expect(requests.every(line => line.requestId && line.durationMs >= 0)).toBe(true);
     expect(lines.join("")).not.toMatch(/query-secret|header-secret|private payload/);
+    expect(lines.join("")).not.toContain(key);
   });
 });

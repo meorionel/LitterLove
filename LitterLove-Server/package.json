@@ -8,12 +8,17 @@
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
+    "@socket.io/bun-engine": "^0.1.2",
     "elysia": "latest",
-    "pino": "^10.4.0"
+    "pino": "^10.4.0",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "bun-types": "latest",
+    "socket.io-client": "^4.8.4",
     "typescript": "^7.0.2"
   },
-  "module": "src/index.js"
+  "module": "src/index.ts",
+  "private": true
 }

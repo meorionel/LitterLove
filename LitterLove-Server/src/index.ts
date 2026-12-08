@@ -1,14 +1,22 @@
-import { createApp } from "./app";
+import { readConfig } from "./config";
+import { startServer } from "./server";
 import { createLogger } from "./lib/logger";
 
 const logger = createLogger();
-const app = createApp({ logger }).listen(Number(process.env.PORT ?? 3000));
-logger.info({ hostname: app.server?.hostname, port: app.server?.port }, "server.started");
+let server: ReturnType<typeof startServer>;
+try {
+  const config = readConfig();
+  server = startServer({ ...config, logger });
+  logger.info({ hostname: config.hostname, port: server.port }, "server.started");
+} catch {
+  logger.fatal("server.start_failed: check API_KEY, PORT, HOST and DATABASE_PATH");
+  process.exit(1);
+}
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     logger.info({ signal }, "server.stopping");
-    await app.stop();
-    logger.flush();
+    try { await server.close(); logger.flush(); }
+    catch { logger.fatal("server.stop_failed"); process.exitCode = 1; }
   });
 }

@@ -10,6 +10,7 @@ test("fails closed without a configured key", () => {
   expect(() => new ApiKeyAuth("")).toThrow();
   expect(() => new ApiKeyAuth("short")).toThrow();
   expect(() => new ApiKeyAuth(` ${key}`)).toThrow();
+  expect(() => new ApiKeyAuth("x".repeat(4097))).toThrow();
 });
 
 test("all HTTP routes and methods require a key, including unknown routes", async () => {
@@ -18,7 +19,7 @@ test("all HTTP routes and methods require a key, including unknown routes", asyn
     for (const path of ["/", "/unknown", "/?apiKey=" + key]) {
       const response = await app.handle(new Request(`http://localhost${path}`, { method }));
       expect(response.status).toBe(401);
-      expect(await response.json()).toEqual({ error: { code: "UNAUTHORIZED", message: "Invalid or missing API key" } });
+      expect(await response.json()).toEqual({ ok: false, error: { code: "UNAUTHORIZED", message: "Invalid or missing API key" } });
     }
   }
 });

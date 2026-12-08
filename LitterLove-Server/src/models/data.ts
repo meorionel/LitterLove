@@ -1,0 +1,57 @@
+import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { sampleSchema, type ListQuery, type Sample, type SleepReport, type Upload } from "../validation/data";
+
+type StoredSample = Sample & { collector_id: string };
+type StoredSleepReport = SleepReport & { id: number; collector_id: string };
+
+export class DataModel {
+  constructor(private readonly db: Database) {}
+
+  upload(batch: Upload) {
+    // Both tables commit together. Only acknowledge after this transaction returns.
+    return this.db.transaction(() => {
+      const columns = Object.keys(sampleSchema.shape) as (keyof Sample)[];
+      const insert = this.db.query(`INSERT INTO samples (collector_id,${columns.join(",")})
+        VALUES (${Array(columns.length + 1).fill("?").join(",")})
+        ON CONFLICT(collector_id,bucket) DO NOTHING`);
+      let inserted = 0;
+      for (const row of batch.samples) {
+        inserted += insert.run(batch.collector_id, ...columns.map(column => row[column])).changes;
+      }
+      const sleep = this.db.query(`INSERT INTO sleep_reports
+        (collector_id,device_key,bed,end,finished,bytes,first_seen,last_seen) VALUES (?,?,?,?,?,?,?,?)
+        ON CONFLICT(collector_id,device_key,bed,end,finished,bytes) DO UPDATE SET
+          first_seen=MIN(first_seen,excluded.first_seen), last_seen=MAX(last_seen,excluded.last_seen)`);
+      for (const row of batch.sleep_reports) {
+        sleep.run(batch.collector_id, row.device_key, row.bed, row.end, row.finished, row.bytes, row.first_seen, row.last_seen);
+      }
+      return {
+        samples: { received: batch.samples.length, inserted, duplicates: batch.samples.length - inserted },
+        sleep_reports: { received: batch.sleep_reports.length },
+      };
+    }).immediate();
+  }
+
+  samples(query: ListQuery) {
+    return this.list<StoredSample>("samples", "bucket", "bucket", query);
+  }
+
+  sleepReports(query: ListQuery) {
+    return this.list<StoredSleepReport>("sleep_reports", "id", "first_seen", query);
+  }
+
+  private list<T extends Record<string, unknown>>(table: "samples" | "sleep_reports", cursor: "bucket" | "id", time: "bucket" | "first_seen", query: ListQuery) {
+    const conditions = ["collector_id = ?"];
+    const bindings: SQLQueryBindings[] = [query.collector_id];
+    for (const [column, operator, value] of [
+      ["device_key", "=", query.device_key], [time, ">=", query.from], [time, "<=", query.to], [cursor, ">", query.after],
+    ] as const) {
+      if (value !== undefined) { conditions.push(`${column} ${operator} ?`); bindings.push(value); }
+    }
+    const rows = this.db.query<T, SQLQueryBindings[]>(`SELECT * FROM ${table} WHERE ${conditions.join(" AND ")}
+      ORDER BY ${cursor} ASC LIMIT ?`).all(...bindings, query.limit + 1);
+    const more = rows.length > query.limit;
+    const items = rows.slice(0, query.limit);
+    return { items, next_after: more ? items[items.length - 1]![cursor] as number : null };
+  }
+}
