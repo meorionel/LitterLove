@@ -90,7 +90,7 @@ test("validation failures are safe acknowledgements and a connection remains usa
   socket.emit("data:upload", { ...batch, collector_id: "no-ack" });
   expect(await protocolError).toMatchObject({ ok: false, error: { code: "ACK_REQUIRED" } });
   expect(await socket.timeout(2000).emitWithAck("samples:list", { collector_id: "no-ack" })).toMatchObject({ ok: true, data: { items: [] } });
-  for (const path of ["/api/samples?collector_id=x&limit=bad", "/api/sleep-reports", "/api/samples?collector_id=x&limit=501"]) {
+  for (const path of ["/api/samples?collector_id=x&limit=bad", "/api/sleep-reports?collector_id=", "/api/samples?collector_id=x&limit=501"]) {
     const response = await fetch(url + path, { headers: { "x-api-key": apiKey } });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ ok: false, error: { code: "INVALID_REQUEST" } });

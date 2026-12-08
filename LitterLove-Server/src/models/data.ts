@@ -41,17 +41,21 @@ export class DataModel {
   }
 
   private list<T extends Record<string, unknown>>(table: "samples" | "sleep_reports", cursor: "bucket" | "id", time: "bucket" | "first_seen", query: ListQuery) {
-    const conditions = ["collector_id = ?"];
-    const bindings: SQLQueryBindings[] = [query.collector_id];
+    const conditions = ["1 = 1"];
+    const bindings: SQLQueryBindings[] = [];
+    if (query.collector_id !== undefined) { conditions.push("collector_id = ?"); bindings.push(query.collector_id); }
+    // Global minute queries need a unique cursor: several collectors can share a bucket.
+    const pageCursor = table === "samples" && query.collector_id === undefined ? "rowid" : cursor;
     for (const [column, operator, value] of [
-      ["device_key", "=", query.device_key], [time, ">=", query.from], [time, "<=", query.to], [cursor, ">", query.after],
+      ["device_key", "=", query.device_key], [time, ">=", query.from], [time, "<=", query.to], [pageCursor, ">", query.after],
     ] as const) {
       if (value !== undefined) { conditions.push(`${column} ${operator} ?`); bindings.push(value); }
     }
-    const rows = this.db.query<T, SQLQueryBindings[]>(`SELECT * FROM ${table} WHERE ${conditions.join(" AND ")}
-      ORDER BY ${cursor} ASC LIMIT ?`).all(...bindings, query.limit + 1);
+    const rows = this.db.query<T & { __cursor: number }, SQLQueryBindings[]>(`SELECT *, ${pageCursor} AS __cursor FROM ${table} WHERE ${conditions.join(" AND ")}
+      ORDER BY ${pageCursor} ASC LIMIT ?`).all(...bindings, query.limit + 1);
     const more = rows.length > query.limit;
-    const items = rows.slice(0, query.limit);
-    return { items, next_after: more ? items[items.length - 1]![cursor] as number : null };
+    const page = rows.slice(0, query.limit);
+    const items = page.map(row => { const { __cursor, ...item } = row; return item as unknown as T; });
+    return { items, next_after: more ? page[page.length - 1]!.__cursor : null };
   }
 }

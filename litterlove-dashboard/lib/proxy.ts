@@ -1,0 +1,43 @@
+import { normalizeConnection } from "./connection";
+import type { EndpointPath } from "./types";
+
+const paths: EndpointPath[] = ["/", "/api/samples", "/api/sleep-reports"];
+const queryKeys = new Set([
+  "collector_id",
+  "device_key",
+  "from",
+  "to",
+  "after",
+  "limit",
+]);
+
+export function parseProxyRequest(input: unknown) {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    throw new Error("请求必须是 JSON 对象。");
+  const value = input as Record<string, unknown>;
+  const connection = normalizeConnection(value);
+  if (!paths.includes(value.path as EndpointPath))
+    throw new Error("仅支持已记录的三个 HTTP 查询接口。");
+  const url = new URL(
+    connection.baseUrl + (value.path === "/" ? "/" : value.path),
+  );
+  if (value.query !== undefined) {
+    if (
+      !value.query ||
+      typeof value.query !== "object" ||
+      Array.isArray(value.query)
+    )
+      throw new Error("查询参数必须是对象。");
+    for (const [key, field] of Object.entries(value.query)) {
+      if (
+        !queryKeys.has(key) ||
+        !["string", "number"].includes(typeof field) ||
+        (typeof field === "number" && !Number.isFinite(field))
+      ) {
+        throw new Error(`不支持的查询参数：${key}`);
+      }
+      url.searchParams.set(key, String(field));
+    }
+  }
+  return { url, apiKey: connection.apiKey };
+}

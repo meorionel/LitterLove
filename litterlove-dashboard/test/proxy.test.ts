@@ -1,0 +1,74 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { parseProxyRequest } from "../lib/proxy";
+import { POST } from "../app/api/proxy/route";
+
+const input = {
+  baseUrl: "http://localhost:3000",
+  apiKey: "a".repeat(64),
+  path: "/api/samples",
+  query: { collector_id: "phone", limit: 500 },
+};
+
+describe("read-only backend proxy", () => {
+  it("encodes parameters and preserves a deployment base path", () => {
+    const request = parseProxyRequest({
+      ...input,
+      baseUrl: "https://example.com/server",
+      query: { collector_id: "a&b", from: 0, limit: 500 },
+    });
+    assert.equal(
+      request.url.toString(),
+      "https://example.com/server/api/samples?collector_id=a%26b&from=0&limit=500",
+    );
+    assert.equal(request.apiKey, "a".repeat(64));
+  });
+  it("only permits the three documented HTTP endpoints", () => {
+    for (const path of [
+      "https://evil.example",
+      "//evil.example",
+      "/ws",
+      "/api/../secrets",
+      "/api/samples?x=y",
+    ]) {
+      assert.throws(() => parseProxyRequest({ ...input, path }));
+    }
+  });
+  it("rejects malformed bodies and credential injection via query parameters", () => {
+    for (const value of [
+      null,
+      [],
+      {},
+      { ...input, query: { apiKey: "secret" } },
+      { ...input, query: { limit: {} } },
+    ]) {
+      assert.throws(() => parseProxyRequest(value));
+    }
+  });
+  it("accepts the browser Host when Next uses an internal URL, and rejects other origins", async () => {
+    const sameOrigin = await POST(
+      new Request("http://localhost:3100/api/proxy", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3100",
+          origin: "http://127.0.0.1:3100",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    assert.equal(sameOrigin.status, 400);
+    const crossOrigin = await POST(
+      new Request("http://localhost:3100/api/proxy", {
+        method: "POST",
+        headers: {
+          host: "127.0.0.1:3100",
+          origin: "https://other.example",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    assert.equal(crossOrigin.status, 403);
+  });
+});

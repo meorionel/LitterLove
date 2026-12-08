@@ -48,7 +48,7 @@ export const uploadSchema = z.object({
 
 const queryInteger = z.preprocess(value => typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value, integer);
 export const listSchema = z.object({
-  collector_id: z.string().trim().min(1).max(128),
+  collector_id: z.string().trim().min(1).max(128).optional(),
   device_key: z.string().max(256).optional(),
   from: queryInteger.optional(), to: queryInteger.optional(), after: queryInteger.optional(),
   limit: z.preprocess(value => typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value,
