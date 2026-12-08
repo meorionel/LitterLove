@@ -1,7 +1,14 @@
-import { Elysia } from "elysia";
+import { createApp } from "./app";
+import { createLogger } from "./lib/logger";
 
-const app = new Elysia().get("/", () => "Hello Elysia").listen(3000);
+const logger = createLogger();
+const app = createApp({ logger }).listen(Number(process.env.PORT ?? 3000));
+logger.info({ hostname: app.server?.hostname, port: app.server?.port }, "server.started");
 
-console.log(
-  `🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`
-);
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, async () => {
+    logger.info({ signal }, "server.stopping");
+    await app.stop();
+    logger.flush();
+  });
+}
