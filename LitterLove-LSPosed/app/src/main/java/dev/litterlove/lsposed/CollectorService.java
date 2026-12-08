@@ -14,6 +14,7 @@ public final class CollectorService extends Service {
     private Handler handler;
     private HandlerThread thread;
     private PhoneCollector phone;
+    private ReportClient reporter;
     private PowerManager.WakeLock lock;
     private boolean ticking;
     private volatile boolean destroyed;
@@ -49,6 +50,7 @@ public final class CollectorService extends Service {
             if(!ticking){ticking=true;handler.post(tick);}
             else if(intent!=null&&ONCE.equals(intent.getAction()))handler.post(this::collect);
             Store.get(this).meta("service_seen",System.currentTimeMillis());
+            if(reporter==null)reporter=new ReportClient(Store.get(this));
             return START_STICKY;
         }catch(RuntimeException e){Store.get(this).meta("service_error",e.toString());Store.get(this).enabled(false);stopSelf();return START_NOT_STICKY;}
     }
@@ -109,6 +111,7 @@ public final class CollectorService extends Service {
     }
     @Override public void onDestroy(){
         destroyed=true;
+        if(reporter!=null)reporter.close();
         if(phone!=null)phone.close();
         if(handler!=null)handler.removeCallbacksAndMessages(null);
         requests.shutdownNow();database.shutdownNow();

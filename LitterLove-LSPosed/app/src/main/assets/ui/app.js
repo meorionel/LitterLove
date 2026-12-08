@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const $=id=>document.getElementById(id), pages=['home','trends','records','settings'];
+ const $=id=>document.getElementById(id), pages=['home','trends','records','settings','server'];
  const state={page:'home',hours:24,metric:'bpm',data:null};
  const titles={bpm:'心率',steps:'累计步数',battery:'手环电量',charging:'充电状态',sleeping:'设备睡眠状态'};
  const units={bpm:'BPM',steps:'步',battery:'%',charging:'',sleeping:''};
@@ -29,11 +29,12 @@
   if(!pages.includes(page))return;
   state.page=page;
   for(const p of pages){const el=$(`page-${p}`);el.hidden=p!==page;el.classList.toggle('active',p===page);}
-  document.querySelectorAll('.floating-nav button').forEach(b=>{const selected=b.dataset.nav===page;b.classList.toggle('selected',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
-  document.querySelector('.nav-indicator').style.transform=`translateX(${pages.indexOf(page)*100}%)`;
+  const navPage=page==='server'?'settings':page;
+  document.querySelectorAll('.floating-nav button').forEach(b=>{const selected=b.dataset.nav===navPage;b.classList.toggle('selected',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  document.querySelector('.nav-indicator').style.transform=`translateX(${pages.indexOf(navPage)*100}%)`;
   window.scrollTo({top:0,behavior:'instant'});window.refreshData();
  }
- window.goHome=()=>{if(state.page==='home')return false;navigate('home');return true;};
+ window.goHome=()=>{if(state.page==='home')return false;navigate(state.page==='server'?'settings':'home');return true;};
  document.addEventListener('click',e=>{
   const nav=e.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return;}
   const range=e.target.closest('[data-hours]');if(range){state.hours=Number(range.dataset.hours);document.querySelectorAll('[data-hours]').forEach(b=>b.classList.toggle('selected',b===range));window.refreshData();return;}
@@ -71,6 +72,9 @@
   text('diag-hook',hooked?`已连接 · ${age(Number(m.hook_seen),now)}`:'未连接，请检查模块作用域');
   text('diag-firmware',m.firmware||'—');text('diag-host',m.hostVersion||'—');text('diag-sample',r.captured_at?`${date(r.captured_at)} ${time(r.captured_at)}`:'—');
   text('diag-error',m.service_error||m.error||'无');
+  text('report-address',m.report_url||'点击配置 ws:// 或 wss:// 地址');
+  text('report-status',!d.enabled?'采集暂停 · 上报已停止':m.report_status||'等待连接');
+  text('report-detail',m.report_error||(Number(m.report_last_success)?`上次成功 ${date(Number(m.report_last_success))} ${time(Number(m.report_last_success))}`:'采集期间自动上报，断线后补传'));
   text('record-count',num(d.storage?.count||0));const bytes=d.databaseBytes||0;text('database-size',bytes>1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(0,Math.round(bytes/1024))} KB`);
   if(state.page==='home')chart('home-chart',d.history||[],'bpm',24,d.binMs||60000);
   if(state.page==='trends')renderTrend();

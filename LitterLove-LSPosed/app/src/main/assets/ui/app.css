@@ -8,4 +8,5 @@
 [hidden]{display:none!important}.segmented button{min-height:44px}.metric-tabs button{min-height:44px}.hero-bottom .unit{opacity:1}.chart-svg{stroke:none}.nowrap{white-space:nowrap}
 
 .host-background{margin-top:12px}
+.back-button svg{transform:rotate(180deg)}.server-settings p{overflow-wrap:anywhere}
 .phone-card{margin:16px 0;padding-top:16px}.phone-card .section-heading{margin:0}.phone-card strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.phone-card p,.record-phone{overflow-wrap:anywhere}.phone-card .setting-row{padding:14px 0}.record-info .record-phone{font-size:11px;line-height:1.7;margin-top:5px}

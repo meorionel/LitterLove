@@ -14,7 +14,17 @@
 - 2 小时／24 小时／7 天趋势。图表按已有记录的时间范围缩放；缺失字段及时间空档不会连线或补零。7 天视图按 10 分钟聚合，心率和电量取均值，步数取累计最大值，二值状态显示该区间是否出现状态 1。
 - CSV 导出全部分钟记录；在暂停采集后，可再次确认清空本机记录。
 - 1.1.1 常驻通知收起显示心率、步数和电量，展开显示充电、睡眠、坐标及前台应用；每次落库后自动更新。未知字段显示空缺，旧记录标为上次读数，定位缓存单独标记。
-- 普通应用不能查询数据库或向数据桥写入。桥接逐次检查调用 UID；控制广播要求模块签名权限。应用未申请联网权限。
+- 普通应用不能查询数据库或向数据桥写入。桥接逐次检查调用 UID；控制广播要求模块签名权限。应用通过原生 WebSocket 连接用户配置的 Server。
+
+## WebSocket 上报（1.2.0）
+
+在「设置 → 数据上报 → 服务器连接」的独立页面中查看连接状态，并点击「服务器地址与 API Key」修改配置。可以输入 `ws://192.168.31.105:3000/ws`、`wss://你的域名/ws`，或只输入 `192.168.31.105:3000`（自动补齐 `ws://` 和 `/ws`）。修改后保存即生效，无需重新构建或重启采集；地址留空关闭上报。本次开发 APK 已预填提供的地址和 API Key，设置值优先于构建默认值。
+
+采集开启期间保持原生连接，以 `X-API-Key` 请求头鉴权。分钟记录落库后约 2 秒内发送，包含手环、定位与前台应用字段，并补传本机历史记录和睡眠片段。每批最多 100 条分钟记录与 100 条睡眠片段。收到 Server 成功回执后才持久保存交付标记；20 秒未收到回执或断线会重连重试，退避最长 60 秒。睡眠片段的 `last_seen` 变化也会再次同步。暂停采集会停止上报和重连。
+
+`collector_id` 在本机数据库中生成并持久保存。更换地址或 API Key 会使用独立交付标记，向新的目标重新补传；Server 按既有协议去重。清空本机数据会同时清理交付标记。设置显示连接状态、上次成功时间与错误类型。密钥不进入 WebView 快照、诊断导出或 URL。
+
+`ws://` 用于局域网明文连接；`wss://` 使用系统信任的证书并校验服务器域名，Server 端通过 HTTPS 反向代理提供 TLS。协议详见 [Server README](../LitterLove-Server/README.md)。
 
 ## 睡眠字段的含义
 
@@ -30,7 +40,7 @@
 
 手机信息通过模块自身的原生服务采集，NPatch 仍只需作用域 `com.mi.health`，无需 Root、系统作用域或无障碍权限。定位授权未完成时，已有手环采集仍会继续。
 
-- 每分钟在 20 秒测量窗口请求系统 GPS／网络／融合定位，然后停止请求；没有有效新定位时，最多接受 120 秒内的系统定位缓存，并明确标记 `cached`、保存真实定位时间和年龄。更旧坐标留空，状态为超时。没有填零，也没有 IP 定位或上传定位的接口。
+- 每分钟在 20 秒测量窗口请求系统 GPS／网络／融合定位，然后停止请求；没有有效新定位时，最多接受 120 秒内的系统定位缓存，并明确标记 `cached`、保存真实定位时间和年龄。更旧坐标留空，状态为超时。没有填零，也没有 IP 定位；启用上报时手机字段随分钟记录一起上传。
 - 经纬度遵循 Android `Location` 坐标约定（WGS84），`phone_latitude` 为纬度、`phone_longitude` 为经度；`phone_location_accuracy` 单位为米，`phone_location_at` 为真实定位 Unix 毫秒，`phone_location_age_ms` 为单调时钟年龄。`phone_location_mock` 标识系统模拟位置。
 - 前台应用以 [UsageEvents 的 Activity 恢复／暂停事件](https://developer.android.com/reference/android/app/usage/UsageEvents.Event)判断，记录采样时最近仍处于恢复状态的应用；不是累计使用时长统计。`phone_foreground_at` 是本次观测时间，`phone_foreground_event_at` 是对应恢复事件时间。分屏／画中画存在多个恢复 Activity 时采用最近恢复者，无法保证等于精确窗口焦点。
 - 息屏、锁屏、无可判定活动、定位超时或权限未授权均有独立状态；锁屏／息屏时前台包名为空。每分钟只是一次快照，短于间隔的应用切换不保证逐次记录。
@@ -50,11 +60,11 @@
 
 ## 版本与环境
 
-- 模块：1.1.1，包名 `dev.litterlove.lsposed`，legacy Xposed API 82。
+- 模块：1.2.0，包名 `dev.litterlove.lsposed`，legacy Xposed API 82。
 - 当前目标：运动健康 3.59.1，手环 9 Pro / 固件 3.1.175。
 - 真机环境：NPatch 1.0.7 (741)，Vector API 102，Android 17 / API 37。
 - 最低 Android 9 / API 28。传统 Root + LSPosed 通过相同 legacy 入口加载，但尚未在另一台 Root 手机实测；其他运动健康版本需要重新核对类签名。
-- 界面采用 APK 内置的离线 WebView 页面；采集、权限、服务、数据库和系统导出由原生 Android 代码完成。无在线 CDN、远程脚本、分析统计或云端后端。
+- 界面采用 APK 内置的离线 WebView 页面；采集、权限、服务、数据库和系统导出由原生 Android 代码完成。无在线 CDN、远程脚本或分析统计；原生采集服务负责向配置的 Server 上报。
 
 ## 构建
 
@@ -69,7 +79,11 @@ PYTHON=/path/to/python3 \
 bash build.sh
 ```
 
-本工作环境默认使用 `/tmp/litterlove-probe/tools` 的 SDK 缓存及本机 Nix JDK。构建会运行纯 Java 的采样规则测试、编译资源和代码、D8、zipalign，再签名并验证 APK。
+本工作环境默认使用 `/tmp/litterlove-probe/tools` 的 SDK 缓存及本机 Nix JDK。首次构建会从 Maven Central 下载并校验 Java-WebSocket 1.6.0 与 SLF4J 2.0.13，之后使用 SDK 缓存。构建会运行纯 Java 的采样与地址规则测试、编译资源和代码、D8、zipalign，再签名并验证 APK。
+
+构建默认上报配置读取被忽略的 `reporting.local.json`（`{"url":"ws://服务器:3000/ws","apiKey":"你的密钥"}`），也可用 `REPORT_URL` 和 `REPORT_API_KEY` 覆盖。未配置时默认关闭上报，仍可在应用中配置。密钥配置文件及生成的默认值不会进入 Git；默认值会随 APK 分发。
+
+运行 `bash test-reporting.sh` 可用真实 Java 上报客户端与临时 Bun Server 联调，测试成功入库、断线丢失回执、失败回执重试、更换目标补传及停止连接。该测试仅替换 Android SQLite 存储边界；SQLite 迁移、交付标记持久化与快照排除密钥由 `test-on-device.sh` 中的独立数据库 instrumentation 覆盖，需要已连接的 Android 设备。
 
 首次构建会在本地生成被忽略的 `signing.keystore`。后续更新必须保留同一密钥；这是本项目的本地开发签名。自有签名可通过 `SIGNING_KEYSTORE`、`SIGNING_ALIAS`、`SIGNING_STORE_PASSWORD` 指定。不要将密钥加入版本控制。
 

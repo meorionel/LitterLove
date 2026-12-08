@@ -9,7 +9,7 @@ import java.io.*;
 import java.util.*;
 
 /** App-owned SQLite database. Hook processes only reach it through the checked provider. */
-public final class Store extends SQLiteOpenHelper {
+public final class Store extends SQLiteOpenHelper implements ReportClient.Storage {
     private static final String[] PHONE_COLUMNS={"phone_latitude REAL","phone_longitude REAL","phone_location_accuracy REAL","phone_location_at INTEGER","phone_location_age_ms INTEGER","phone_location_provider TEXT","phone_location_mock INTEGER","phone_location_status TEXT","phone_foreground_package TEXT","phone_foreground_label TEXT","phone_foreground_at INTEGER","phone_foreground_event_at INTEGER","phone_foreground_status TEXT","phone_screen_interactive INTEGER","phone_screen_locked INTEGER"};
     private static Store instance;
     private final Context context;
@@ -17,7 +17,7 @@ public final class Store extends SQLiteOpenHelper {
         if (instance == null) instance = new Store(c.getApplicationContext(), "litterlove.db");
         return instance;
     }
-    public Store(Context c, String name) { super(c, name, null, 2); context = c; setWriteAheadLoggingEnabled(true); }
+    public Store(Context c, String name) { super(c, name, null, 3); context = c; setWriteAheadLoggingEnabled(true); }
     @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT)");
@@ -26,9 +26,44 @@ public final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE samples (bucket INTEGER PRIMARY KEY, captured_at INTEGER NOT NULL, device_key TEXT, bpm REAL, bpm_at INTEGER, steps REAL, steps_at INTEGER, battery REAL, battery_at INTEGER, charging REAL, charging_at INTEGER, sleeping REAL, sleeping_at INTEGER, sleep_start INTEGER, sleep_end INTEGER, sleep_finished INTEGER, sleep_observed_at INTEGER, connected INTEGER, status TEXT NOT NULL)");
         db.execSQL("CREATE INDEX sleep_reports_seen ON sleep_reports(first_seen)");
         addPhoneColumns(db);
+        addReportReceipts(db);
     }
     private void addPhoneColumns(SQLiteDatabase db){for(String column:PHONE_COLUMNS)db.execSQL("ALTER TABLE samples ADD COLUMN "+column);}
-    @Override public void onUpgrade(SQLiteDatabase db, int old, int next) { if(old==1&&next==2)addPhoneColumns(db);else throw new IllegalStateException("Missing migration " + old + " -> " + next); }
+    private void addReportReceipts(SQLiteDatabase db){db.execSQL("CREATE TABLE report_receipts (destination TEXT NOT NULL,kind TEXT NOT NULL,row_key INTEGER NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(destination,kind,row_key))");}
+    @Override public void onUpgrade(SQLiteDatabase db, int old, int next) {
+        if(old<1||next!=3)throw new IllegalStateException("Missing migration " + old + " -> " + next);
+        if(old<2)addPhoneColumns(db);
+        if(old<3)addReportReceipts(db);
+    }
+    public synchronized String reportUrl(){String url=meta("report_url");return url.isEmpty()&&meta("report_configured").isEmpty()?ReportingDefaults.URL:url;}
+    public synchronized String reportApiKey(){return meta("report_configured").isEmpty()?ReportingDefaults.API_KEY:meta("report_api_key");}
+    public synchronized void reportSettings(String address,String key){
+        String url=ReportConfig.normalize(address);
+        if(!url.isEmpty()&&(key.length()<32||key.length()>4096||java.util.regex.Pattern.compile("\\s").matcher(key).find()))throw new IllegalArgumentException("API Key 需要 32–4096 个无空白字符");
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{meta("report_url",url);meta("report_api_key",key);meta("report_configured",1);meta("report_status",url.isEmpty()?"已关闭上报":"等待连接");meta("report_error","");db.setTransactionSuccessful();}finally{db.endTransaction();}
+    }
+    public synchronized JSONObject pendingReport(String destination)throws JSONException {
+        String collector=meta("collector_id");if(collector.isEmpty()){collector=UUID.randomUUID().toString();meta("collector_id",collector);}
+        JSONArray samples=new JSONArray(),reports=new JSONArray();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT s.* FROM samples s LEFT JOIN report_receipts r ON r.destination=? AND r.kind='sample' AND r.row_key=s.bucket WHERE r.row_key IS NULL ORDER BY s.bucket LIMIT 100",new String[]{destination})){while(c.moveToNext())samples.put(object(c));}
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT s.* FROM sleep_reports s LEFT JOIN report_receipts r ON r.destination=? AND r.kind='sleep' AND r.row_key=s.id WHERE r.row_key IS NULL OR r.revision<s.last_seen ORDER BY s.last_seen,s.id LIMIT 100",new String[]{destination})){while(c.moveToNext())reports.put(object(c));}
+        return new JSONObject().put("version",1).put("collector_id",collector).put("samples",samples).put("sleep_reports",reports);
+    }
+    public synchronized void acknowledgeReport(String destination,JSONObject batch)throws JSONException {
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(String kind:new String[]{"sample","sleep"}){
+                JSONArray rows=batch.getJSONArray(kind.equals("sample")?"samples":"sleep_reports");
+                for(int i=0;i<rows.length();i++){
+                    JSONObject row=rows.getJSONObject(i);ContentValues receipt=new ContentValues();
+                    receipt.put("destination",destination);receipt.put("kind",kind);receipt.put("row_key",row.getLong(kind.equals("sample")?"bucket":"id"));receipt.put("revision",row.getLong(kind.equals("sample")?"captured_at":"last_seen"));
+                    db.insertWithOnConflict("report_receipts",null,receipt,SQLiteDatabase.CONFLICT_REPLACE);
+                }
+            }
+            meta("report_last_success",System.currentTimeMillis());db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     public synchronized boolean enabled() {
         if(meta("enabled").isEmpty()){
             ContentValues legacy=new ContentValues();legacy.put("name","enabled");legacy.put("value",context.getSharedPreferences("collector",0).getBoolean("enabled",false)?"1":"0");
@@ -146,7 +181,8 @@ public final class Store extends SQLiteOpenHelper {
         hours = hours == 168 ? 168 : hours == 2 ? 2 : 24;
         SQLiteDatabase db = getReadableDatabase(); long now = System.currentTimeMillis();
         JSONObject out = new JSONObject(), metadata = new JSONObject();
-        try (Cursor c = db.rawQuery("SELECT name,value FROM meta", null)) { while (c.moveToNext()) metadata.put(c.getString(0), c.getString(1)); }
+        try (Cursor c = db.rawQuery("SELECT name,value FROM meta WHERE name!='report_api_key'", null)) { while (c.moveToNext()) metadata.put(c.getString(0), c.getString(1)); }
+        metadata.put("report_url",reportUrl());
         out.put("meta", metadata); out.put("enabled", enabled()); out.put("now", now); out.put("version", Contract.VERSION);
         out.put("phonePermissions",PhonePermissions.snapshot(context));
         try (Cursor c = db.rawQuery("SELECT * FROM samples ORDER BY bucket DESC LIMIT 1", null)) { out.put("latest", c.moveToFirst() ? object(c) : JSONObject.NULL); }
@@ -178,6 +214,6 @@ public final class Store extends SQLiteOpenHelper {
     public synchronized void clear() {
         if (enabled()) throw new IllegalStateException("请先暂停采集，再清空记录");
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
-        try { for(String table:new String[]{"samples","sleep_reports","observations"})db.delete(table,null,null); meta("last_sample",0);db.setTransactionSuccessful(); } finally {db.endTransaction();}
+        try { for(String table:new String[]{"samples","sleep_reports","observations","report_receipts"})db.delete(table,null,null); meta("last_sample",0);db.setTransactionSuccessful(); } finally {db.endTransaction();}
     }
 }

@@ -11,6 +11,9 @@ import android.provider.Settings;
 import android.webkit.*;
 import android.widget.Toast;
 import android.widget.FrameLayout;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.text.InputType;
 import android.view.*;
 import android.content.res.Configuration;
 import org.json.JSONObject;
@@ -59,6 +62,7 @@ public final class MainActivity extends Activity {
                 case "openHost":openPackage(Contract.TARGET);break;
                 case "manager":openManager();break;
                 case "locationPermission":requestPhoneLocation();break;
+                case "reportSettings":showReportSettings();break;
                 case "locationSettings":startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));break;
                 case "usagePermission":
                     try{startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS,Uri.parse("package:"+getPackageName())));}
@@ -72,6 +76,19 @@ public final class MainActivity extends Activity {
                 default:toast("不支持的操作");
             }
         });}
+    }
+    private void showReportSettings(){
+        Store store=Store.get(this);
+        LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);
+        int padding=(int)(24*getResources().getDisplayMetrics().density);fields.setPadding(padding,0,padding,0);
+        EditText address=new EditText(this);address.setSingleLine(true);address.setHint("ws://服务器:3000/ws");address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);address.setText(store.reportUrl());fields.addView(address);
+        EditText key=new EditText(this);key.setSingleLine(true);key.setHint("API Key");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setText(store.reportApiKey());fields.addView(key);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("WebSocket 上报").setMessage("采集期间自动上报全部本机记录，包含健康、定位与前台应用。地址留空可关闭上报。更换服务器会重新补传。")
+            .setView(fields).setNegativeButton("取消",null).setPositiveButton("保存",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{store.reportSettings(address.getText().toString(),key.getText().toString());dialog.dismiss();refresh();toast("上报配置已保存");}
+            catch(IllegalArgumentException e){address.setError(e.getMessage());}
+        }));dialog.show();
     }
     private void startCollection(){
         List<String> permissions=new ArrayList<>();

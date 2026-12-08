@@ -1,6 +1,6 @@
 # LitterLove Server
 
-接收采集端通过 Socket.IO 上传的健康与手机状态数据，保存至 SQLite，并提供查询接口。当前 LSPosed 插件尚未接入上传，需要客户端按本文协议对接。
+接收采集端通过原生 WebSocket 或 Socket.IO 上传的健康与手机状态数据，保存至 SQLite，并提供查询接口。LSPosed 插件使用 `/ws`，收到有效数据后控制台打印 `data.received`，包含采集端标识、分钟记录、睡眠片段与入库结果。
 
 ## 部署
 
@@ -16,7 +16,7 @@
 2. 将 `.env.example` 复制为 `.env`。
 3. 按需修改监听地址、端口和数据库路径。
 4. 执行 `bun run start` 启动服务。首次启动时，服务器自动生成 API Key、保存到 SQLite，并在标准输出打印 `API Key (first startup):` 后跟密钥；请保存此密钥供客户端使用。长期运行时，通过进程管理器配置自动重启与开机启动。
-5. 配置反向代理，将 HTTP 接口与 `/socket.io/` 转发至同一个服务实例，保留鉴权请求头并支持 WebSocket 升级。
+5. 配置反向代理，将 HTTP 接口、`/ws` 与 `/socket.io/` 转发至同一个服务实例，保留鉴权请求头并支持 WebSocket 升级。`wss://` 由 HTTPS 反向代理终止 TLS。
 6. 携带 API Key 请求 `GET /`，确认服务返回成功状态。
 
 所有启动命令均应在 `LitterLove-Server` 目录执行。容器部署时，将数据库所在目录挂载为持久卷。
@@ -36,7 +36,7 @@
 
 ### 日志、备份与停止
 
-日志输出至标准输出，格式为 `[hh:mm:ss] INFO <text>`，时间使用服务器本地时区，级别以大写显示，例如 `INFO`、`WARN`、`ERROR`。请求标识、路径、状态码和耗时等信息附在正文后，可由进程管理器收集；不记录查询参数、请求头或上传正文。首次生成密钥的提示同样使用此格式，并包含明文密钥，请限制首次启动输出和数据库文件的访问权限。
+日志输出至标准输出，格式为 `[hh:mm:ss] INFO <text>`，时间使用服务器本地时区，级别以大写显示，例如 `INFO`、`WARN`、`ERROR`。请求标识、路径、状态码和耗时等信息附在正文后，可由进程管理器收集；有效上传成功入库后，`data.received` 会打印经过校验的完整数据（包括健康、坐标、前台应用）；无效上传不打印正文，不记录查询参数、鉴权请求头或 API Key。`LOG_LEVEL` 高于 `info` 时不会打印这些数据。首次生成密钥的提示同样使用此格式，并包含明文密钥，请限制首次启动输出和数据库文件的访问权限。
 
 备份运行中的数据库时使用 SQLite 备份工具；直接复制主文件可能遗漏 WAL 中的数据。也可以正常停止服务后备份数据库目录。恢复时先停止服务，恢复备份并确认目录权限，再重新启动。
 
@@ -56,7 +56,7 @@
 
 ### 鉴权
 
-所有 HTTP 路径和方法，以及 Socket.IO 的握手、轮询和升级请求，均要求以下请求头之一：
+所有 HTTP 路径和方法、`/ws` 升级请求，以及 Socket.IO 的握手、轮询和升级请求，均要求以下请求头之一：
 
 | 请求头 | 值 |
 | --- | --- |
@@ -86,7 +86,21 @@ Socket.IO 业务结果通过 ack 返回。三个业务事件均必须提供 ack 
 | `GET /api/samples` | 查询参数，见下表 | 分钟记录列表 `items` 和分页游标 `next_after` |
 | `GET /api/sleep-reports` | 查询参数，见下表 | 睡眠片段列表 `items` 和分页游标 `next_after` |
 
-上传仅通过 Socket.IO 提供，没有 HTTP 上传接口。
+上传通过 `/ws` 或 Socket.IO 提供，没有 HTTP 上传接口。
+
+### 原生 WebSocket（LSPosed 使用）
+
+连接 `ws://<host>:3000/ws` 或反向代理提供的 `wss://<host>/ws`，升级请求携带 `X-API-Key`。这与 `/socket.io/` 是两个不同协议的入口，原生 WebSocket 客户端不能直接连接 Socket.IO 路径。
+
+每个文本消息直接发送下方的上传批次 JSON，无需事件名或 Socket.IO 包装。服务端校验并提交 SQLite 后，发送一个 JSON 回执，例如：
+
+```json
+{"ok":true,"data":{"samples":{"received":1,"inserted":1,"duplicates":0},"sleep_reports":{"received":0}}}
+```
+
+失败时返回 `{"ok":false,"error":{"code":"INVALID_REQUEST","message":"Invalid request data"}}`，错误格式与现有接口相同。二进制消息或非法 JSON 返回 `INVALID_REQUEST`，连接保持可用；超大消息会断开连接。
+
+客户端每次只保留一个等待回执的批次；收到成功回执后再标记已上传，断线或回执超时则重新发送同一批数据，依靠已有去重规则避免重复入库。未携带密钥或密钥无效时升级返回 HTTP 401；正确鉴权但未请求升级时返回 HTTP 426。此入口只提供上报，查询继续使用 HTTP 或 Socket.IO。
 
 ### Socket.IO 事件
 

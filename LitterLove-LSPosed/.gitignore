@@ -11,6 +11,7 @@ captures/
 
 # Machine-specific SDK settings and signing keys.
 local.properties
+reporting.local.json
 *.keystore
 *.jks
 

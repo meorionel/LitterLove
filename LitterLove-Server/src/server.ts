@@ -7,7 +7,7 @@ import { openDatabase } from "./models/database";
 import { DataModel } from "./models/data";
 import { DataController } from "./controllers/data";
 import { registerSocketController } from "./controllers/socket";
-import { failure } from "./views/response";
+import { execute, failure } from "./views/response";
 import { loadOrCreateApiKey } from "./models/api-key";
 
 export interface ServerOptions {
@@ -24,20 +24,53 @@ export function startServer(options: ServerOptions) {
     return db.transaction(() => {
       const savedKey = loadOrCreateApiKey(db);
       const auth = new ApiKeyAuth(savedKey.key);
-      const controller = new DataController(new DataModel(db));
+      const controller = new DataController(new DataModel(db), logger);
       const app = createApp({ logger, auth, controller });
       const engine = new Engine({ path: "/socket.io/", maxHttpBufferSize: 1_000_000 });
       const io = new Server({ serveClient: false });
       io.bind(engine);
       registerSocketController(io, controller, auth, logger);
       try {
-        // All WebSocket callbacks and connection state are owned by Socket.IO's engine.
-        const server = Bun.serve({
+        type EngineSocket = Parameters<typeof engine.onWebSocketOpen>[0];
+        type SocketData = EngineSocket["data"] | { native: true; socketId: string };
+        const nativeSockets = new Set<Bun.ServerWebSocket<SocketData>>();
+        const server = Bun.serve<SocketData>({
           ...engine.handler(),
+          websocket: {
+            maxPayloadLength: 1_000_000,
+            idleTimeout: 120,
+            open(ws) {
+              if (!("native" in ws.data)) return engine.onWebSocketOpen(ws as EngineSocket);
+              nativeSockets.add(ws);
+              logger.info({ socketId: ws.data.socketId }, "ws.connected");
+            },
+            message(ws, message) {
+              if (!("native" in ws.data)) return engine.onWebSocketMessage(ws as EngineSocket, message);
+              let input: unknown;
+              try {
+                if (typeof message !== "string") throw new Error("Text JSON required");
+                input = JSON.parse(message);
+              } catch {
+                ws.send(JSON.stringify(failure("INVALID_REQUEST", "Expected a JSON text upload")));
+                return;
+              }
+              ws.send(JSON.stringify(execute(() => controller.upload(input), logger)));
+            },
+            close(ws, code, reason) {
+              if (!("native" in ws.data)) return engine.onWebSocketClose(ws as EngineSocket, code, reason);
+              nativeSockets.delete(ws);
+              logger.info({ socketId: ws.data.socketId, code }, "ws.disconnected");
+            },
+          },
           hostname: options.hostname ?? "0.0.0.0",
           port: options.port ?? 3000,
           async fetch(request, bunServer) {
             const path = new URL(request.url).pathname;
+            if (path === "/ws") {
+              if (!auth.verifyHeaders(request.headers)) return Response.json(failure("UNAUTHORIZED", "Invalid or missing API key"), { status: 401 });
+              if (bunServer.upgrade(request, { data: { native: true, socketId: crypto.randomUUID() } })) return;
+              return Response.json(failure("UPGRADE_REQUIRED", "WebSocket upgrade required"), { status: 426 });
+            }
             if (path !== "/socket.io" && !path.startsWith("/socket.io/")) return app.handle(request);
             const requestId = crypto.randomUUID();
             const start = performance.now();
@@ -47,7 +80,7 @@ export function startServer(options: ServerOptions) {
             } else if (path !== "/socket.io/") {
               response = Response.json(failure("NOT_FOUND", "Route not found"), { status: 404 });
             } else {
-              response = await engine.handleRequest(request, bunServer);
+              response = await engine.handleRequest(request, bunServer as Bun.Server<EngineSocket["data"]>);
             }
             response.headers.set("x-request-id", requestId);
             logger.info({ requestId, method: request.method, path, status: response.status,
@@ -62,6 +95,7 @@ export function startServer(options: ServerOptions) {
           close() {
             return closing ??= (async () => {
               await io.close();
+              for (const socket of nativeSockets) socket.close(1001, "Server stopping");
               // Bun 1.3.x can leave stop() pending after a server-side WebSocket close
               // (oven-sh/bun#36223). It still unbinds the port and closes connections.
               // Socket.IO is already closed and database operations are synchronous.

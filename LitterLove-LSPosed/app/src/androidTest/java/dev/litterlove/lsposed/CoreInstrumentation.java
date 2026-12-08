@@ -35,10 +35,26 @@ public final class CoreInstrumentation extends Instrumentation {
             sleep.putInt("finished",1);sleep.putLong("at",now);db.sleep(sleep);check(db.snapshot(24).getJSONObject("sleepReport").getInt("finished")==1,"finished report update");
             ByteArrayOutputStream csv=new ByteArrayOutputStream();db.exportCsv(csv);String export=csv.toString("UTF-8");check(export.contains("bpm_at")&&export.contains("sleep_finished")&&export.contains("phone_location_accuracy")&&export.contains("phone_foreground_package")&&export.contains("test.app")&&export.split("\r\n").length==3,"full CSV columns/rows");
             db.close();db=new Store(isolated,name);check(db.snapshot(24).getJSONObject("storage").getInt("count")==2,"SQLite persistence after reopen");
+            String reportKey="instrumentation-key-01234567890123456789";
+            db.reportSettings("192.168.31.105:3000",reportKey);
+            check(db.reportUrl().equals("ws://192.168.31.105:3000/ws"),"editable report address persists and normalizes");
+            check(!db.snapshot(24).toString().contains(reportKey),"snapshot must not expose report API key");
+            JSONObject pending=db.pendingReport("destination-a");String collector=pending.getString("collector_id");
+            check(pending.getJSONArray("samples").length()==2&&pending.getJSONArray("sleep_reports").length()==2,"pending includes full local history");
+            check(db.pendingReport("destination-a").getJSONArray("samples").length()==2,"reading a batch does not mark it uploaded");
+            db.acknowledgeReport("destination-a",pending);
+            check(db.pendingReport("destination-a").getJSONArray("samples").length()==0&&db.pendingReport("destination-a").getJSONArray("sleep_reports").length()==0,"success acknowledgement marks only batch rows delivered");
+            sleep.putLong("at",now+1);db.sleep(sleep);
+            db.acknowledgeReport("destination-a",pending);
+            check(db.pendingReport("destination-a").getJSONArray("sleep_reports").length()==1,"new sleep revision survives an old batch acknowledgement");
+            check(db.pendingReport("destination-b").getJSONArray("samples").length()==2,"new destination receives full history");
+            db.close();db=new Store(isolated,name);
+            check(collector.equals(db.pendingReport("destination-a").getString("collector_id"))&&db.pendingReport("destination-a").getJSONArray("samples").length()==0,"collector identity and receipts survive process restart");
             hook.putString("device","test-device-b");db.hook(hook);check(db.snapshot(24).isNull("sleepReport"),"sleep reports isolated by device");
             boolean rejected=false;try{db.clear();}catch(IllegalStateException expected){rejected=true;}check(rejected,"cannot clear while collection enabled");
             db.enabled(false);db.clear();check(db.snapshot(24).getJSONObject("storage").getInt("count")==0,"explicit clear while paused");
-            result.putString("stream","PASS: SQLite v1 migration, phone coordinates/apps, values, nulls, sleep provenance, duplicate suppression, device isolation, CSV, persistence and clear protection\n");finish(-1,result);
+            check(db.pendingReport("destination-a").getJSONArray("sleep_reports").length()==0,"clear removes reporting queue");
+            result.putString("stream","PASS: SQLite v1 migration, phone coordinates/apps, values, nulls, sleep provenance, duplicate suppression, device isolation, CSV, persistence, clear protection, report receipts, destination replay and credential exclusion\n");finish(-1,result);
         }catch(Throwable e){result.putString("stream","FAIL: "+e+"\n");finish(0,result);}finally{if(db!=null)db.close();target.deleteDatabase(name);isolated.getSharedPreferences("collector",0).edit().clear().commit();}
     }
     private void migration(Context context)throws Exception{
