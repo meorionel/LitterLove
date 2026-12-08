@@ -5,15 +5,18 @@ import { join } from "node:path";
 import { io, type Socket } from "socket.io-client";
 import { startServer } from "../src/server";
 import { createLogger } from "../src/lib/logger";
-import { apiKey, batch, sample } from "./fixtures";
+import { batch, sample } from "./fixtures";
+import { openDatabase } from "../src/models/database";
+import { loadOrCreateApiKey } from "../src/models/api-key";
 
 const directory = mkdtempSync(join(tmpdir(), "litterlove-server-"));
-const options = { apiKey, databasePath: join(directory, "data.sqlite"), hostname: "127.0.0.1", port: 0, logger: createLogger({ level: "silent" }) };
+let apiKey: string;
+const options = { databasePath: join(directory, "data.sqlite"), hostname: "127.0.0.1", port: 0, logger: createLogger({ level: "silent" }) };
 let server: ReturnType<typeof startServer>;
 let url: string;
 const sockets: Socket[] = [];
 
-beforeAll(() => { server = startServer(options); url = `http://127.0.0.1:${server.port}`; });
+beforeAll(() => { server = startServer(options); apiKey = server.createdApiKey!; url = `http://127.0.0.1:${server.port}`; });
 afterAll(async () => { sockets.forEach(socket => socket.disconnect()); await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
 function client(transport: "websocket" | "polling" | "upgrade", headers: Record<string, string> = { "x-api-key": apiKey }, auth?: object) {
@@ -108,12 +111,21 @@ test("reconnect and server restart preserve uploaded data", async () => {
   const previousPort = server.port;
   await server.close();
   server = startServer({ ...options, port: previousPort });
+  expect(server.createdApiKey).toBeUndefined();
   url = `http://127.0.0.1:${server.port}`;
   const response = await fetch(url + "/api/samples?collector_id=restart", { headers: { "x-api-key": apiKey } });
   expect(await response.json()).toMatchObject({ ok: true, data: { items: [sample] } });
 });
 
-test("the real entry point exits on SIGTERM with an active Socket.IO connection", async () => {
+test("failed binding does not consume the first key announcement", () => {
+  const databasePath = join(directory, "failed-start.sqlite");
+  expect(() => startServer({ ...options, databasePath, port: server.port })).toThrow();
+  const db = openDatabase(databasePath);
+  expect(loadOrCreateApiKey(db).created).toBe(true);
+  db.close();
+});
+
+test("entry point prints the key only on first startup and exits with active connections", async () => {
   const reservation = startServer({ ...options, databasePath: ":memory:" });
   const port = reservation.port;
   await reservation.close();
@@ -131,6 +143,9 @@ test("the real entry point exits on SIGTERM with an active Socket.IO connection"
       if (chunk.done) throw new Error("Child exited before startup");
       output += new TextDecoder().decode(chunk.value);
     }
+    const childKey = /API Key \(first startup\): ([a-f0-9]{64})/.exec(output)?.[1];
+    expect(childKey).toBeDefined();
+    expect(childKey).not.toBe(apiKey);
     const remaining = (async () => {
       let text = "";
       for (;;) {
@@ -139,7 +154,7 @@ test("the real entry point exits on SIGTERM with an active Socket.IO connection"
         text += new TextDecoder().decode(chunk.value);
       }
     })();
-    const socket = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], extraHeaders: { "x-api-key": apiKey }, autoConnect: false, reconnection: false });
+    const socket = io(`http://127.0.0.1:${port}`, { transports: ["websocket"], extraHeaders: { "x-api-key": childKey! }, autoConnect: false, reconnection: false });
     sockets.push(socket);
     await connect(socket);
     expect(await socket.timeout(2000).emitWithAck("data:upload", batch)).toMatchObject({ ok: true });
@@ -152,7 +167,36 @@ test("the real entry point exits on SIGTERM with an active Socket.IO connection"
     output += await remaining;
     expect(output).toContain("server.stopping");
     expect(output).not.toContain(apiKey);
+    expect(output.split(childKey!).length - 1).toBe(1);
     expect(await new Response(child.stderr).text()).toBe("");
+    const restarted = Bun.spawn([process.execPath, "run", "src/index.ts"], {
+      cwd: import.meta.dir + "/..",
+      env: { ...process.env, API_KEY: "ignored-environment-key", HOST: "127.0.0.1", PORT: String(port), LOG_LEVEL: "info", DATABASE_PATH: join(directory, "entry.sqlite") },
+      stdout: "pipe", stderr: "pipe",
+    });
+    try {
+      const restartedReader = restarted.stdout.getReader();
+      let restartedOutput = "";
+      while (!restartedOutput.includes("server.started")) {
+        const chunk = await restartedReader.read();
+        if (chunk.done) throw new Error("Restart failed");
+        restartedOutput += new TextDecoder().decode(chunk.value);
+      }
+      const response = await fetch(`http://127.0.0.1:${port}/api/samples?collector_id=phone-a`, { headers: { "x-api-key": childKey! } });
+      expect(await response.json()).toMatchObject({ ok: true, data: { items: [sample] } });
+      restarted.kill("SIGTERM");
+      for (;;) {
+        const chunk = await restartedReader.read();
+        if (chunk.done) break;
+        restartedOutput += new TextDecoder().decode(chunk.value);
+      }
+      expect(await restarted.exited).toBe(0);
+      expect(restartedOutput).not.toContain("API Key");
+      expect(restartedOutput).not.toContain(childKey!);
+    } finally {
+      if (restarted.exitCode === null) restarted.kill("SIGKILL");
+      await restarted.exited;
+    }
   } finally {
     clearTimeout(timer);
     if (child.exitCode === null) child.kill("SIGKILL");

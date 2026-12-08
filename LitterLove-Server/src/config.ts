@@ -6,5 +6,5 @@ export function readConfig(env: Record<string, string | undefined> = process.env
   }
   const databasePath = env.DATABASE_PATH ?? "./data/litterlove.sqlite";
   if (!databasePath.trim()) throw new Error("DATABASE_PATH cannot be empty");
-  return { apiKey: env.API_KEY ?? "", port, hostname: env.HOST ?? "0.0.0.0", databasePath };
+  return { port, hostname: env.HOST ?? "0.0.0.0", databasePath };
 }

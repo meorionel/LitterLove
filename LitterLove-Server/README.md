@@ -1,134 +1,191 @@
 # LitterLove Server
 
-Bun + TypeScript + Elysia 服务端，通过 Socket.IO 接受采集端数据并保存到 SQLite。只实现 Server，LSPosed 目前仍只在手机本地采集，尚未接入上传。
+接收采集端通过 Socket.IO 上传的健康与手机状态数据，保存至 SQLite，并提供查询接口。当前 LSPosed 插件尚未接入上传，需要客户端按本文协议对接。
 
-要求 Bun 1.3.13+。安装与运行：
+## 部署
 
-```sh
-bun install --frozen-lockfile
-cp .env.example .env
-# 将随机生成的密钥填入 .env 的 API_KEY 后启动
-bun run dev
-```
+### 环境要求
+
+- Bun 1.3.13 或更高版本。
+- 可持久保存数据的目录，运行账户需有读写权限。
+- 对外提供服务时，使用支持 WebSocket 升级和 HTTP 长轮询的 HTTPS 反向代理。
+
+### 安装与启动
+
+1. 进入 `LitterLove-Server` 目录，执行 `bun install --frozen-lockfile` 安装依赖。
+2. 将 `.env.example` 复制为 `.env`。
+3. 按需修改监听地址、端口和数据库路径。
+4. 执行 `bun run start` 启动服务。首次启动时，服务器自动生成 API Key、保存到 SQLite，并在标准输出打印 `API Key (first startup):` 后跟密钥；请保存此密钥供客户端使用。长期运行时，通过进程管理器配置自动重启与开机启动。
+5. 配置反向代理，将 HTTP 接口与 `/socket.io/` 转发至同一个服务实例，保留鉴权请求头并支持 WebSocket 升级。
+6. 携带 API Key 请求 `GET /`，确认服务返回成功状态。
+
+所有启动命令均应在 `LitterLove-Server` 目录执行。容器部署时，将数据库所在目录挂载为持久卷。
+
+### 配置项
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `API_KEY` | 无，必填 | 32–4096 个无空白字符 |
-| `HOST` | `0.0.0.0` | 监听地址 |
-| `PORT` | `3000` | 1–65535 |
-| `DATABASE_PATH` | `./data/litterlove.sqlite` | 相对启动目录的路径，父目录自动创建 |
-| `LOG_LEVEL` | `info` | `trace/debug/info/warn/error/fatal/silent` |
+| `HOST` | `0.0.0.0` | 监听地址；仅供本机代理访问时可设为 `127.0.0.1` |
+| `PORT` | `3000` | 监听端口，范围 1–65535 |
+| `DATABASE_PATH` | `./data/litterlove.sqlite` | 相对启动目录或绝对路径，父目录自动创建 |
+| `LOG_LEVEL` | `info` | 支持 `trace`、`debug`、`info`、`warn`、`error`、`fatal`、`silent` |
 
-`API_KEY` 缺少或无效时拒绝启动。可运行 `bun -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'` 生成。
-所有 HTTP 路径与方法均需携带 `Authorization: Bearer <API_KEY>` 或 `X-API-Key: <API_KEY>`；冲突凭据返回 401。不接受 URL 查询参数中的密钥。密钥经 SHA-256 后使用固定长度恒定时间比较。生产环境通过 HTTPS 反向代理访问。
+修改配置后重启服务。API Key 由服务器使用安全随机数生成，为 64 位十六进制字符串，无需配置环境变量；原有的 `API_KEY` 环境变量不再生效。后续启动从同一数据库读取密钥，不重新生成，也不再次打印，即使日志级别为 `silent`，首次生成时仍会打印。
 
-这是共享密钥服务：持有密钥的客户端可以上传及读取全部采集端的数据。`collector_id` 用于区分数据来源，不是账户权限边界。
+升级已有数据库时会保留健康记录并生成服务端密钥，原先手动配置的密钥不再有效，需要使用首次启动输出的新密钥更新客户端。密钥随数据库一起持久保存，备份时一并保留；使用新的空数据库会生成新密钥。已保存的密钥损坏时服务拒绝启动，不会自动替换。
 
-## MVC 结构
+### 日志、备份与停止
 
-- `src/models/`：SQLite 建表、版本迁移、事务、去重及查询。
-- `src/controllers/`：上传及查询逻辑、HTTP 路由、Socket.IO 事件处理。
-- `src/views/response.ts`：JSON 成功／错误响应。
-- `src/validation/`：上传与查询协议校验。
-- `src/middleware/`：API Key 鉴权。
-- `src/lib/`：结构化日志。
-- `src/server.ts`：组合 Elysia、Socket.IO 官方 Bun 引擎和数据库。
-- `src/index.ts`：配置、启动与信号退出。
+常规日志输出至标准输出，每行一条 JSON，可由进程管理器收集。日志包含请求标识、路径、状态码、耗时和连接事件，不记录查询参数、请求头或上传正文。首次生成密钥的提示为单独一行明文，请限制首次启动输出和数据库文件的访问权限。
 
-## Socket.IO 协议 v1
+备份运行中的数据库时使用 SQLite 备份工具；直接复制主文件可能遗漏 WAL 中的数据。也可以正常停止服务后备份数据库目录。恢复时先停止服务，恢复备份并确认目录权限，再重新启动。
 
-连接路径 `/socket.io/`，使用 Socket.IO 4.x 客户端。服务端将 WebSocket、轮询、升级、心跳与连接状态交给 `socket.io` 和 `@socket.io/bun-engine` 管理。
+通过 SIGINT 或 SIGTERM 正常停止服务。
 
-**每一次传输请求都必须携带 API Key 请求头**，连接后每个事件还会检查鉴权。可额外传 `auth.apiKey`，但它不能替代请求头，传入时也必须正确。原生 Android 和 Bun/Node 客户端可设置请求头；浏览器原生 WebSocket API 不支持自定义请求头，因此本协议当前面向原生采集端。API Key 不放进 URL。
+## 使用方法
 
-三个业务事件都要求 acknowledgement 回调；未提供时返回 `protocol:error`，错误码 `ACK_REQUIRED`，不写数据库。
+1. 为每个采集端生成稳定的 `collector_id` 并持久保存，重连、重启和补传时保持不变。
+2. 使用 Socket.IO 4.x 客户端连接 `/socket.io/`，在传输请求头中携带 API Key。
+3. 通过 `data:upload` 批量上传分钟记录与睡眠片段，并提供 acknowledgement（ack）回调。
+4. 收到 `ok` 为 `true` 的回执后，再将该批数据标记为已上传。超时或断线时可重试同一批数据。
+5. 通过 HTTP 或 Socket.IO 查询数据；有下一页时，将 `next_after` 作为下一次请求的 `after`。
 
-| 事件 | 请求 | 成功响应的 `data` |
+当前使用共享密钥：持有 API Key 的客户端可以上传和查询全部采集端的数据。`collector_id` 只区分数据来源，不提供账户权限隔离。
+
+## API 文档
+
+### 鉴权
+
+所有 HTTP 路径和方法，以及 Socket.IO 的握手、轮询和升级请求，均要求以下请求头之一：
+
+| 请求头 | 值 |
+| --- | --- |
+| `Authorization` | `Bearer <API_KEY>` |
+| `X-API-Key` | `<API_KEY>` |
+
+同时提供两种凭据时，密钥必须一致。不接受 URL 查询参数中的密钥。
+
+Socket.IO 可以额外提供 `auth.apiKey`，但不能替代请求头；提供时也必须正确。连接后的业务事件同样受鉴权控制。浏览器原生 WebSocket API 无法设置自定义请求头，因此当前连接方式面向能设置传输请求头的原生采集端和 Bun/Node 客户端。
+
+### 响应格式
+
+| 字段 | 说明 |
+| --- | --- |
+| `ok` | 是否成功 |
+| `data` | 成功时返回的业务数据 |
+| `error.code` | 失败时返回的错误码 |
+| `error.message` | 失败时返回的错误说明 |
+
+Socket.IO 业务结果通过 ack 返回。三个业务事件均必须提供 ack 回调；缺少时服务端发送 `protocol:error`，错误码为 `ACK_REQUIRED`，不执行数据写入。
+
+### HTTP 接口
+
+| 方法与路径 | 请求参数 | 成功时的 `data` |
 | --- | --- | --- |
-| `data:upload` | 下述上传批次 | `samples: {received, inserted, duplicates}`、`sleep_reports: {received}` |
-| `samples:list` | 查询条件 | `{items, next_after}` |
-| `sleep-reports:list` | 查询条件 | `{items, next_after}` |
+| `GET /` | 无 | `service` 为 `litterlove-server`，`status` 为 `ok` |
+| `GET /api/samples` | 查询参数，见下表 | 分钟记录列表 `items` 和分页游标 `next_after` |
+| `GET /api/sleep-reports` | 查询参数，见下表 | 睡眠片段列表 `items` 和分页游标 `next_after` |
 
-使用服务端测试依赖中的 `socket.io-client` 演示：
+上传仅通过 Socket.IO 提供，没有 HTTP 上传接口。
 
-```ts
-import { io } from "socket.io-client";
+### Socket.IO 事件
 
-const socket = io("http://127.0.0.1:3000", {
-  extraHeaders: { "x-api-key": process.env.API_KEY! },
-});
-socket.on("connect", async () => {
-  const result = await socket.timeout(5000).emitWithAck("data:upload", {
-    version: 1,
-    collector_id: "phone-installation-uuid", // 安装时生成并持久保存，重连时不更换
-    samples: [{
-      bucket: 1800000000000,
-      captured_at: 1800000020000,
-      device_key: "band-device-key",
-      bpm: 72,
-      sleeping: null,
-      status: "partial",
-    }],
-    sleep_reports: [],
-  });
-  // 仅 result.ok === true 表示事务已提交；超时或断线时可重试同批数据。
-  console.log(result);
-});
-```
+连接路径为 `/socket.io/`，协议版本为 1，使用 Socket.IO 4.x 客户端，支持 WebSocket、HTTP 长轮询及连接升级。
 
-上传顶层字段为 `version: 1`、`collector_id`（非空，最多 128 字符）、`samples` 和 `sleep_reports`。两个数组可省略，单个数组最多 500 条，但批次不能全空；单个传输消息最多 1,000,000 字节。超出传输限制会断开连接，批次不会写入。顶层未知字段拒绝；记录内未知字段忽略，不作为新增字段保存。
+| 事件 | 请求内容 | 成功时的 `data` |
+| --- | --- | --- |
+| `data:upload` | 上传批次，见下表 | `samples.received`、`samples.inserted`、`samples.duplicates`、`sleep_reports.received` |
+| `samples:list` | 查询条件对象 | 分钟记录列表 `items` 和分页游标 `next_after` |
+| `sleep-reports:list` | 查询条件对象 | 睡眠片段列表 `items` 和分页游标 `next_after` |
 
-`samples` 与 LSPosed 的 `samples` 表字段对应（见 [validation/data.ts](src/validation/data.ts)）：
+### 上传批次
 
-| 字段 | 格式与单位 |
-| --- | --- |
-| `bucket` | 必填，正整数 Unix 毫秒，必须整分钟对齐 |
-| `captured_at` | 必填，正整数 Unix 毫秒，不早于 `bucket` |
-| `status` | 必填，`ok / partial / disconnected / hook_unavailable / delayed` |
-| `device_key` | 字符串或 `null`，允许未识别设备时为空字符串 |
-| `bpm / steps / battery` | 心率大于 10 且不超过 250；累计步数非负整数；电量 0–100 |
-| `charging / sleeping / connected / sleep_finished` | `0 / 1 / null`；不推断缺失的睡眠状态 |
-| `bpm_at / steps_at / battery_at / charging_at / sleeping_at / sleep_observed_at` | Unix 毫秒 |
-| `sleep_start / sleep_end` | Unix 秒，起止顺序有效 |
-| `phone_latitude / phone_longitude` | WGS84 纬度／经度，范围 ±90／±180 |
-| `phone_location_accuracy / phone_location_age_ms` | 非负米数／非负整数毫秒 |
-| `phone_location_at / phone_foreground_at / phone_foreground_event_at` | Unix 毫秒 |
-| `phone_location_provider / phone_location_status` | 来源／状态字符串 |
-| `phone_foreground_package / phone_foreground_label / phone_foreground_status` | 包名／名称／状态字符串 |
-| `phone_location_mock / phone_screen_interactive / phone_screen_locked` | `0 / 1 / null` |
+| 字段 | 必填 | 类型与限制 |
+| --- | --- | --- |
+| `version` | 是 | 整数，固定为 1 |
+| `collector_id` | 是 | 非空字符串，去除首尾空白后最多 128 字符 |
+| `samples` | 否 | 分钟记录数组，最多 500 条，省略时为空数组 |
+| `sleep_reports` | 否 | 睡眠片段数组，最多 500 条，省略时为空数组 |
 
-除必填项外，省略或明确 `null` 的字段保存为 SQL `NULL`；数值不做字符串转换，不补零或沿用旧值。字符串最长 512 字符，`device_key` 最长 256。时间戳与整数必须在 JavaScript 安全整数范围内。历史补传没有时效限制。
+两个数组不能同时为空。单个传输消息最多 1,000,000 字节，超限会断开连接。顶层未知字段会被拒绝；记录内的未知字段会被忽略。
 
-`sleep_reports` 每条必须包含 `device_key`（非空）、`bed`、`end`、`finished`、`bytes`、`first_seen`、`last_seen`。`bed/end` 为正整数 Unix 秒，`first_seen/last_seen` 为正整数 Unix 毫秒；`end >= bed`、`last_seen >= first_seen`，`finished` 为 0 或 1，`bytes` 为非负整数。Android 本地 `id` 忽略，由服务器生成自己的 ID。
+整批先校验再保存，任一记录校验或写入失败，整批不保存。成功回执表示数据已提交。历史补传没有时效限制。
 
-整批先校验，然后在一个 SQLite 事务中写入两张表；任一校验或写入失败，整批不保存。分钟记录按 `(collector_id, bucket)` 去重，首条记录保留，重复记录计入 `duplicates`。睡眠片段按 `(collector_id, device_key, bed, end, finished, bytes)` 去重，合并最早 `first_seen` 和最晚 `last_seen`；`sleep_reports.received` 为本批处理数量，不代表新增数量。
+分钟记录以 `collector_id` 和 `bucket` 去重，保留首条记录。回执中的 `received` 为本批分钟记录数，`inserted` 为新增数，`duplicates` 为重复数。
 
-## 查询和响应
+睡眠片段以 `collector_id`、`device_key`、`bed`、`end`、`finished`、`bytes` 去重，合并最早的 `first_seen` 和最晚的 `last_seen`。`sleep_reports.received` 为本批处理数，不代表新增数。客户端本地片段 `id` 不会作为服务端 ID 保存。
 
-HTTP 查询与 Socket.IO 查询使用相同条件和数据层，均需鉴权：
+### 分钟记录字段
 
-| HTTP 接口 | 功能 |
-| --- | --- |
-| `GET /` | 服务状态 |
-| `GET /api/samples` | 分钟记录 |
-| `GET /api/sleep-reports` | 睡眠片段 |
+| 字段 | 必填 | 类型、单位与限制 |
+| --- | --- | --- |
+| `bucket` | 是 | 正整数 Unix 毫秒，必须整分钟对齐 |
+| `captured_at` | 是 | 正整数 Unix 毫秒，不早于 `bucket` |
+| `status` | 是 | `ok`、`partial`、`disconnected`、`hook_unavailable` 或 `delayed` |
+| `device_key` | 否 | 设备标识，最多 256 字符，允许空字符串或 `null` |
+| `bpm` | 否 | 心率，大于 10 且不超过 250 |
+| `steps` | 否 | 累计步数，非负整数 |
+| `battery` | 否 | 电量，范围 0–100 |
+| `charging`、`sleeping`、`connected` | 否 | 0、1 或 `null` |
+| `bpm_at`、`steps_at`、`battery_at`、`charging_at`、`sleeping_at` | 否 | 对应读数的正整数 Unix 毫秒时间戳 |
+| `sleep_start`、`sleep_end` | 否 | 正整数 Unix 秒；同时提供时结束时间不得早于开始时间 |
+| `sleep_finished` | 否 | 0、1 或 `null` |
+| `sleep_observed_at` | 否 | 正整数 Unix 毫秒 |
+| `phone_latitude` | 否 | WGS84 纬度，范围 −90 至 90 |
+| `phone_longitude` | 否 | WGS84 经度，范围 −180 至 180 |
+| `phone_location_accuracy` | 否 | 定位精度，非负数，单位为米 |
+| `phone_location_age_ms` | 否 | 定位年龄，非负整数毫秒 |
+| `phone_location_at` | 否 | 定位时间，正整数 Unix 毫秒 |
+| `phone_location_provider`、`phone_location_status` | 否 | 定位来源与状态字符串 |
+| `phone_foreground_package`、`phone_foreground_label`、`phone_foreground_status` | 否 | 前台应用包名、名称与状态字符串 |
+| `phone_foreground_at`、`phone_foreground_event_at` | 否 | 正整数 Unix 毫秒 |
+| `phone_location_mock`、`phone_screen_interactive`、`phone_screen_locked` | 否 | 0、1 或 `null` |
 
-查询条件：`collector_id` 必填，`device_key` 可选；`from/to` 是包含边界的 Unix 毫秒，分别筛选分钟 `bucket` 或片段 `first_seen`；`limit` 默认 100、最大 500；`after` 为上一页的 `next_after`。按游标升序分页，分钟游标为 `bucket`，睡眠片段游标为服务端 `id`；无下一页返回 `next_after: null`。翻页时保持其他条件不变。实时补传或片段更新后，需要重新查询相关时间范围，不把分页当成变更订阅。
+可选字段省略或传入 `null` 时保存为空值，不补零、不沿用旧读数，也不根据睡眠片段推断睡眠状态。除设备标识外，字符串最多 512 字符。数值字段不接受数字字符串；所有数值必须有限，整数不得超过 JavaScript 安全整数范围。
 
-成功响应统一为 `{ok: true, data: ...}`；错误为 `{ok: false, error: {code, message}}`。业务错误码为 `UNAUTHORIZED`、`INVALID_REQUEST`、`NOT_FOUND`、`INTERNAL_ERROR`、`ACK_REQUIRED`。HTTP 对应 401、400、404、500；Socket.IO 拒绝连接时产生 `connect_error`，业务错误通过 ack 返回。底层传输格式错误和传输大小限制由 Socket.IO 引擎处理。
+查询返回的分钟记录包含上述字段和 `collector_id`。
 
-## 日志与存储
+### 睡眠片段字段
 
-日志通过 Pino 输出到标准输出，每行一个 JSON，包含 ISO 时间、级别和服务名。请求日志包含服务端生成的 `requestId`（响应头 `x-request-id`）、方法、路径、状态码与耗时；不记录查询参数、请求头或健康数据正文。日志可通过进程管理器收集或重定向到文件。内部错误仅记录分类，对外返回统一错误。
+| 字段 | 必填 | 类型、单位与限制 |
+| --- | --- | --- |
+| `device_key` | 是 | 非空字符串，最多 256 字符 |
+| `bed` | 是 | 开始时间，正整数 Unix 秒 |
+| `end` | 是 | 结束时间，正整数 Unix 秒，不早于 `bed` |
+| `finished` | 是 | 完成标记，0 或 1 |
+| `bytes` | 是 | 原始片段字节数，非负安全整数 |
+| `first_seen` | 是 | 首次观测时间，正整数 Unix 毫秒 |
+| `last_seen` | 是 | 最后观测时间，正整数 Unix 毫秒，不早于 `first_seen` |
 
-数据库使用 WAL、`synchronous=FULL`、参数化 SQL 与 schema 版本迁移。数据库和 `.env` 已加入 Git 忽略规则。备份运行中的库时使用 SQLite backup 工具；仅复制主文件会遗漏 WAL 中的数据。服务收到 SIGINT/SIGTERM 后关闭 Socket.IO、停止监听并关闭 SQLite。针对 Bun 1.3.x 的 [stop Promise 问题](https://github.com/oven-sh/bun/issues/36223)，关闭流程发起强制停止后不等待该 Promise，避免退出挂住；测试覆盖同端口重启和数据读回。
+查询返回的睡眠片段包含上述字段、`collector_id` 和服务端生成的 `id`。
 
-## 验证
+### 查询条件与分页
 
-```sh
-bun test
-bun run typecheck
-bun run start
-```
+HTTP 接口通过 URL 查询参数传递条件，Socket.IO 事件通过对象传递相同字段。
 
-测试使用临时 SQLite 数据库和本机随机端口，不接触正式数据。覆盖日志脱敏、全路径鉴权、真实 Socket.IO WebSocket／轮询／升级、非法数据与超大消息、重试去重、空值与字段读回、查询分页、整批回滚、断线重连及同端口重启。当前插件没有上传实现，因此尚未验证真实 Android 上传联调。
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `collector_id` | 是 | 采集端标识，去除首尾空白后为 1–128 字符 |
+| `device_key` | 否 | 精确筛选设备，最多 256 字符 |
+| `from` | 否 | 起始时间，包含边界，非负安全整数 Unix 毫秒 |
+| `to` | 否 | 结束时间，包含边界，不早于 `from` |
+| `after` | 否 | 上一页返回的非负整数游标 |
+| `limit` | 否 | 每页条数，默认 100，范围 1–500 |
+
+分钟记录的时间筛选字段与升序游标均为 `bucket`；睡眠片段按 `first_seen` 筛选时间，按服务端 `id` 升序分页。未知查询字段会被拒绝。
+
+响应的 `items` 为记录数组；存在下一页时，`next_after` 为本页最后一条记录的游标，否则为 `null`。翻页时保持其他查询条件不变。查询无匹配记录时返回空数组。
+
+实时补传或睡眠片段更新后，需要重新查询对应时间范围；分页接口不提供变更订阅。
+
+### 错误码
+
+| 错误码 | HTTP 状态 | 含义 |
+| --- | --- | --- |
+| `UNAUTHORIZED` | 401 | 密钥缺失、错误或凭据冲突 |
+| `INVALID_REQUEST` | 400 | 字段、格式、范围或批次数量不符合要求 |
+| `NOT_FOUND` | 404 | 接口不存在 |
+| `INTERNAL_ERROR` | 500 | 服务端处理或存储失败，可稍后重试 |
+| `ACK_REQUIRED` | 不适用 | Socket.IO 业务事件缺少 ack 回调 |
+
+Socket.IO 连接被拒绝时，客户端收到 `connect_error`；已连接后的业务错误通过 ack 返回。底层传输格式错误和消息大小限制由 Socket.IO 引擎处理，可能直接断开连接。

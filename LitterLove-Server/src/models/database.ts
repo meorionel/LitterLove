@@ -8,7 +8,7 @@ export function openDatabase(path: string) {
   try {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version;
-    if (version > 1) throw new Error("Unsupported database schema version");
+    if (version > 2) throw new Error("Unsupported database schema version");
     if (version === 0) db.transaction(() => {
       db.exec(`
         CREATE TABLE samples (
@@ -36,6 +36,9 @@ export function openDatabase(path: string) {
         CREATE INDEX sleep_reports_seen ON sleep_reports(collector_id, first_seen);
         PRAGMA user_version = 1;
       `);
+    }).immediate();
+    if (version < 2) db.transaction(() => {
+      db.exec("CREATE TABLE server_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL); PRAGMA user_version=2;");
     }).immediate();
     return db;
   } catch (error) {

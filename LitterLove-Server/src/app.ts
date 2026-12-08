@@ -5,9 +5,9 @@ import type { DataController } from "./controllers/data";
 import { dataRoutes } from "./controllers/http";
 import { failure } from "./views/response";
 
-export function createApp(options: { logger?: Logger; auth?: ApiKeyAuth; controller?: DataController } = {}) {
+export function createApp(options: { logger?: Logger; auth: ApiKeyAuth; controller?: DataController }) {
   const logger = options.logger ?? createLogger();
-  const auth = options.auth ?? new ApiKeyAuth(process.env.API_KEY ?? "");
+  const auth = options.auth;
   const requests = new WeakMap<Request, { requestId: string; start: number; path: string }>();
   const app = new Elysia()
     .onRequest(({ request, set }) => {

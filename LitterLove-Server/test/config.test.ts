@@ -6,10 +6,10 @@ test("rejects invalid listener and storage configuration before starting", () =>
   expect(() => readConfig({ DATABASE_PATH: " " })).toThrow();
 });
 
-test("entry point fails closed without a key and does not echo a bad secret", async () => {
+test("entry point fails closed on unusable storage and does not echo environment secrets", async () => {
   for (const key of ["", "bad-secret"]) {
     const child = Bun.spawn([process.execPath, "run", "src/index.ts"], {
-      cwd: import.meta.dir + "/..", env: { ...process.env, API_KEY: key, LOG_LEVEL: "info" }, stdout: "pipe", stderr: "pipe",
+      cwd: import.meta.dir + "/..", env: { ...process.env, API_KEY: key, DATABASE_PATH: "/dev/null/invalid.sqlite", LOG_LEVEL: "info" }, stdout: "pipe", stderr: "pipe",
     });
     const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
     expect(exitCode).toBe(1);

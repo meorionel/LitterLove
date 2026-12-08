@@ -7,9 +7,11 @@ let server: ReturnType<typeof startServer>;
 try {
   const config = readConfig();
   server = startServer({ ...config, logger });
+  // Intentional one-time credential output, independent of the configured log level.
+  if (server.createdApiKey) process.stdout.write(`API Key (first startup): ${server.createdApiKey}\n`);
   logger.info({ hostname: config.hostname, port: server.port }, "server.started");
 } catch {
-  logger.fatal("server.start_failed: check API_KEY, PORT, HOST and DATABASE_PATH");
+  logger.fatal("server.start_failed: check PORT, HOST and DATABASE_PATH (including stored credentials)");
   process.exit(1);
 }
 
