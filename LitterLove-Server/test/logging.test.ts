@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Writable } from "node:stream";
-import { createLogger } from "../src/lib/logger";
+import { createLogger, createTerminalDestination, formatTerminalLog } from "../src/lib/logger";
 import { createApp } from "../src/app";
 import { ApiKeyAuth } from "../src/middleware/auth";
 
@@ -13,6 +13,25 @@ function capture() {
 }
 
 describe("structured logging", () => {
+  test("formats local time, uppercase levels and request details on one line", () => {
+    expect(formatTerminalLog({ time: new Date(2026, 11, 8, 9, 5, 3).toISOString(), level: 30, msg: "server.started", port: 3000 }))
+      .toBe("[09:05:03] INFO server.started port=3000\n");
+    expect(formatTerminalLog({ time: new Date(2026, 11, 8, 9, 5, 3).getTime(), level: 50, msg: "failed\nforged\u001b[31m" }))
+      .toBe("[09:05:03] ERROR failed\\u000aforged\\u001b[31m\n");
+  });
+
+  test("terminal output preserves redaction, child context and level filtering", () => {
+    const lines: string[] = [];
+    const logger = createLogger({ level: "warn" }, createTerminalDestination({ write(line) { lines.push(line); } }));
+    logger.info("hidden");
+    logger.child({ socketId: "socket-1" }).warn({ apiKey: "secret", status: 401 }, "socket.error");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[\d{2}:\d{2}:\d{2}\] WARN socket.error /);
+    expect(lines[0]).toContain('socketId="socket-1"');
+    expect(lines[0]).toContain("status=401");
+    expect(lines[0]).toContain("[REDACTED]");
+    expect(lines[0]).not.toContain("secret");
+  });
   test("filters levels and redacts credentials", () => {
     const { logger, lines } = capture();
     logger.debug("hidden");
