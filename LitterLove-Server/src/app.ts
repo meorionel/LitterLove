@@ -1,14 +1,22 @@
 import { Elysia } from "elysia";
 import { createLogger, type Logger } from "./lib/logger";
+import { ApiKeyAuth } from "./middleware/auth";
 
-export function createApp(options: { logger?: Logger } = {}) {
+export function createApp(options: { logger?: Logger; auth?: ApiKeyAuth } = {}) {
   const logger = options.logger ?? createLogger();
+  const auth = options.auth ?? new ApiKeyAuth(process.env.API_KEY ?? "");
   const requests = new WeakMap<Request, { requestId: string; start: number; path: string }>();
   return new Elysia()
     .onRequest(({ request, set }) => {
       const requestId = crypto.randomUUID();
       requests.set(request, { requestId, start: performance.now(), path: new URL(request.url).pathname });
       set.headers["x-request-id"] = requestId;
+    })
+    .onRequest(({ request, set }) => {
+      if (!auth.verifyHeaders(request.headers)) {
+        set.status = 401;
+        return { error: { code: "UNAUTHORIZED", message: "Invalid or missing API key" } };
+      }
     })
     .onError(({ code, set }) => {
       if (code === "NOT_FOUND") {

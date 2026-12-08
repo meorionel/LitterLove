@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Writable } from "node:stream";
 import { createLogger } from "../src/lib/logger";
 import { createApp } from "../src/app";
+import { ApiKeyAuth } from "../src/middleware/auth";
 
 function capture() {
   const lines: string[] = [];
@@ -23,10 +24,11 @@ describe("structured logging", () => {
 
   test("logs success, missing routes and errors without queries or headers", async () => {
     const { logger, lines } = capture();
-    const app = createApp({ logger }).get("/failure", () => { throw new Error("private payload"); });
+    const key = "logging-test-key-01234567890123456789";
+    const app = createApp({ logger, auth: new ApiKeyAuth(key) }).get("/failure", () => { throw new Error("private payload"); });
     for (const [path, status] of [["/", 200], ["/missing", 404], ["/failure", 500]] as const) {
       const response = await app.handle(new Request(`http://localhost${path}?apiKey=query-secret`, {
-        headers: { authorization: "Bearer header-secret" },
+        headers: { authorization: `Bearer ${key}`, "private-header": "header-secret" },
       }));
       expect(response.status).toBe(status);
       expect(response.headers.get("x-request-id")).toBeTruthy();
