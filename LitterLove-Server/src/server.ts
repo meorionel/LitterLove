@@ -9,6 +9,8 @@ import { DataController } from "./controllers/data";
 import { registerSocketController } from "./controllers/socket";
 import { execute, failure } from "./views/response";
 import { loadOrCreateApiKey } from "./models/api-key";
+import { CollectorPresence } from "./controllers/presence";
+import { collectorIdSchema } from "./validation/data";
 
 export interface ServerOptions {
   databasePath: string;
@@ -24,15 +26,16 @@ export function startServer(options: ServerOptions) {
     return db.transaction(() => {
       const savedKey = loadOrCreateApiKey(db);
       const auth = new ApiKeyAuth(savedKey.key);
-      const controller = new DataController(new DataModel(db), logger);
+      const presence = new CollectorPresence();
+      const controller = new DataController(new DataModel(db), logger, presence);
       const app = createApp({ logger, auth, controller });
       const engine = new Engine({ path: "/socket.io/", maxHttpBufferSize: 1_000_000 });
       const io = new Server({ serveClient: false });
       io.bind(engine);
-      registerSocketController(io, controller, auth, logger);
+      registerSocketController(io, controller, auth, logger, presence);
       try {
         type EngineSocket = Parameters<typeof engine.onWebSocketOpen>[0];
-        type SocketData = EngineSocket["data"] | { native: true; socketId: string };
+        type SocketData = EngineSocket["data"] | { native: true; socketId: string; collectorId?: string };
         const nativeSockets = new Set<Bun.ServerWebSocket<SocketData>>();
         const server = Bun.serve<SocketData>({
           ...engine.handler(),
@@ -42,6 +45,7 @@ export function startServer(options: ServerOptions) {
             open(ws) {
               if (!("native" in ws.data)) return engine.onWebSocketOpen(ws as EngineSocket);
               nativeSockets.add(ws);
+              if (ws.data.collectorId) presence.mark(ws.data.socketId, ws.data.collectorId);
               logger.info({ socketId: ws.data.socketId }, "ws.connected");
             },
             message(ws, message) {
@@ -54,11 +58,14 @@ export function startServer(options: ServerOptions) {
                 ws.send(JSON.stringify(failure("INVALID_REQUEST", "Expected a JSON text upload")));
                 return;
               }
-              ws.send(JSON.stringify(execute(() => controller.upload(input), logger)));
+              const result = execute(() => controller.upload(input), logger);
+              if (result.ok) presence.mark(ws.data.socketId, (input as { collector_id: string }).collector_id);
+              ws.send(JSON.stringify(result));
             },
             close(ws, code, reason) {
               if (!("native" in ws.data)) return engine.onWebSocketClose(ws as EngineSocket, code, reason);
               nativeSockets.delete(ws);
+              presence.forget(ws.data.socketId);
               logger.info({ socketId: ws.data.socketId, code }, "ws.disconnected");
             },
           },
@@ -68,7 +75,10 @@ export function startServer(options: ServerOptions) {
             const path = new URL(request.url).pathname;
             if (path === "/ws") {
               if (!auth.verifyHeaders(request.headers)) return Response.json(failure("UNAUTHORIZED", "Invalid or missing API key"), { status: 401 });
-              if (bunServer.upgrade(request, { data: { native: true, socketId: crypto.randomUUID() } })) return;
+              const rawCollectorId = request.headers.get("x-collector-id");
+              const parsedCollectorId = rawCollectorId === null ? undefined : collectorIdSchema.safeParse(rawCollectorId);
+              if (parsedCollectorId && !parsedCollectorId.success) return Response.json(failure("INVALID_REQUEST", "Invalid collector ID"), { status: 400 });
+              if (bunServer.upgrade(request, { data: { native: true, socketId: crypto.randomUUID(), collectorId: parsedCollectorId?.data } })) return;
               return Response.json(failure("UPGRADE_REQUIRED", "WebSocket upgrade required"), { status: 426 });
             }
             if (path !== "/socket.io" && !path.startsWith("/socket.io/")) return app.handle(request);

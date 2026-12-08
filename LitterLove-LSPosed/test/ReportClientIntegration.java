@@ -16,6 +16,7 @@ public final class ReportClientIntegration {
         Memory(String url,String key,JSONObject batch){this.url=url;this.key=key;this.batch=batch;}
         public String reportUrl(){return url;}
         public String reportApiKey(){return key;}
+        public String collectorId(){return batch.optString("collector_id");}
         public void meta(String name,Object value){metadata.put(name,value);}
         public JSONObject pendingReport(String destination){return acknowledged.contains(destination)
             ?new JSONObject().put("samples",new JSONArray()).put("sleep_reports",new JSONArray()):batch;}

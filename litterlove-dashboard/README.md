@@ -26,6 +26,7 @@ bun run dev
 | 路径        | 功能                                                                                                                              |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `/`         | 健康概览：最新心率、累计步数、睡眠汇总、电量、设备状态、最近分钟记录与睡眠片段                                                    |
+| `/collectors` | 采集设备：采集端 ID、最近设备与采样时间、当前上传连接状态；每 10 秒刷新 |
 | `/api-docs` | 四类 HTTP 接口的参数说明、响应示例、真实请求调试、状态码、耗时、JSON、cURL 与本次调试记录；单项查询支持选择全部分钟记录字段；附原生 WebSocket 和 Socket.IO 协议说明 |
 | `/settings` | 验证并更新连接信息，管理密钥保存方式，清除连接                                                                                    |
 
@@ -42,7 +43,7 @@ bun run dev
 
 ### 接口转发
 
-`POST /api/proxy` 是仪表盘内部的请求转发入口，只允许查询 LitterLove-Server 的 `GET /`、`GET /api/info/:type`、`GET /api/samples` 和 `GET /api/sleep-reports`。单项接口仅允许已知分钟记录字段名及 `collector_id`、`device_key` 查询参数，不接受时间范围或分页参数。密钥通过 `X-API-Key` 请求头转发，不进入 URL，也不记录到日志。转发不跟随重定向，超时为 10 秒，响应禁止缓存。服务端需更新到支持 `/api/info/:type` 的版本。
+`POST /api/proxy` 是仪表盘内部的请求转发入口，只允许查询 LitterLove-Server 的 `GET /`、`GET /api/collectors`、`GET /api/info/:type`、`GET /api/samples` 和 `GET /api/sleep-reports`。单项接口仅允许已知分钟记录字段名及 `collector_id`、`device_key` 查询参数，不接受时间范围或分页参数。密钥通过 `X-API-Key` 请求头转发，不进入 URL，也不记录到日志。转发不跟随重定向，超时为 10 秒，响应禁止缓存。服务端需更新到支持 `/api/collectors` 和 `/api/info/:type` 的版本。
 
 浏览器不直接访问后端，因此服务端无需添加 CORS。此应用需要 Next.js 服务端运行，不能作为纯静态站点导出。仪表盘允许配置其运行环境可访问的服务地址，部署时应限制仪表盘入口到可信用户，并按需限制服务器网络出口。
 

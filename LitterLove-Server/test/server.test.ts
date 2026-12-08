@@ -29,7 +29,7 @@ function connect(socket: Socket) {
 }
 
 test("every transport request is authenticated, including polling session requests", async () => {
-  for (const path of ["/", "/api/info/bpm", "/api/samples?collector_id=phone-a", "/api/sleep-reports?collector_id=phone-a", "/socket.io/?EIO=4&transport=polling", "/socket.io/?EIO=4&transport=websocket", "/socket.io/socket.io.js", "/unknown"]) {
+  for (const path of ["/", "/api/collectors", "/api/info/bpm", "/api/samples?collector_id=phone-a", "/api/sleep-reports?collector_id=phone-a", "/socket.io/?EIO=4&transport=polling", "/socket.io/?EIO=4&transport=websocket", "/socket.io/socket.io.js", "/unknown"]) {
     expect((await fetch(url + path)).status).toBe(401);
   }
   for (const transport of ["websocket", "polling"] as const) {
@@ -73,6 +73,25 @@ test("real Socket.IO websocket, polling and upgrade clients upload, retry and qu
     }
     socket.disconnect();
   }
+});
+
+test("collector endpoint reports an upload connection until its socket closes", async () => {
+  const collector_id = "presence-check";
+  const socket = client("websocket");
+  await connect(socket);
+  expect(await socket.timeout(2000).emitWithAck("data:upload", { ...batch, collector_id })).toMatchObject({ ok: true });
+  const read = async () => {
+    const response = await fetch(url + "/api/collectors", { headers: { "x-api-key": apiKey } });
+    expect(response.status).toBe(200);
+    return (await response.json()).data.items.find((row: { collector_id: string }) => row.collector_id === collector_id);
+  };
+  expect(await read()).toEqual({ collector_id, device_key: "band-a", last_sample_at: sample.captured_at, connected: true });
+  socket.disconnect();
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if ((await read()).connected === false) return;
+    await Bun.sleep(20);
+  }
+  expect((await read()).connected).toBe(false);
 });
 
 test("oversized packets disconnect without writing and other connections remain usable", async () => {

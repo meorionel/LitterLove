@@ -40,6 +40,17 @@ export class DataModel {
     return this.list<StoredSleepReport>("sleep_reports", "id", "first_seen", query);
   }
 
+  collectors() {
+    return this.db.query<{
+      collector_id: string; device_key: string | null; last_sample_at: number | null;
+    }, []>(`SELECT sources.collector_id, latest.device_key, latest.captured_at AS last_sample_at
+      FROM (SELECT collector_id FROM samples UNION SELECT collector_id FROM sleep_reports) AS sources
+      LEFT JOIN samples AS latest ON latest.rowid = (
+        SELECT rowid FROM samples WHERE collector_id = sources.collector_id
+        ORDER BY bucket DESC, captured_at DESC LIMIT 1
+      ) ORDER BY sources.collector_id`).all();
+  }
+
   info(type: InfoType, query: InfoQuery) {
     const conditions: string[] = [];
     const bindings: SQLQueryBindings[] = [];

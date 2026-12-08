@@ -3,7 +3,8 @@ package dev.litterlove.lsposed;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.*;
 import org.json.*;
 import org.java_websocket.client.WebSocketClient;
@@ -15,6 +16,7 @@ public final class ReportClient implements AutoCloseable {
     public interface Storage {
         String reportUrl();
         String reportApiKey();
+        String collectorId();
         void meta(String name,Object value);
         JSONObject pendingReport(String destination)throws JSONException;
         void acknowledgeReport(String destination,JSONObject batch)throws JSONException;
@@ -52,7 +54,8 @@ public final class ReportClient implements AutoCloseable {
     }
     private void connect()throws Exception{
         store.meta("report_status","正在连接");
-        WebSocketClient client=new WebSocketClient(new URI(address),new Draft_6455(),Collections.singletonMap("X-API-Key",key),10000){
+        Map<String,String> headers=new HashMap<>();headers.put("X-API-Key",key);headers.put("X-Collector-ID",store.collectorId());
+        WebSocketClient client=new WebSocketClient(new URI(address),new Draft_6455(),headers,10000){
             @Override public void onOpen(ServerHandshake handshake){enqueue(()->{if(socket==this){store.meta("report_status","已连接");tick();}});}
             @Override public void onMessage(String message){enqueue(()->{if(socket==this)acknowledge(message);});}
             @Override public void onClose(int code,String reason,boolean remote){enqueue(()->{if(socket==this)retry("连接已断开（"+code+"）");});}

@@ -83,11 +83,14 @@ Socket.IO 业务结果通过 ack 返回。三个业务事件均必须提供 ack 
 | 方法与路径 | 请求参数 | 成功时的 `data` |
 | --- | --- | --- |
 | `GET /` | 无 | `service` 为 `litterlove-server`，`status` 为 `ok` |
+| `GET /api/collectors` | 无 | `items`：采集端 ID、最近分钟记录的设备标识与采样时间、当前上传连接状态 |
 | `GET /api/info/:type` | 可选 `collector_id`、`device_key` | 最新分钟记录中的单个字段及记录来源，见下文 |
 | `GET /api/samples` | 查询参数，见下表 | 分钟记录列表 `items` 和分页游标 `next_after` |
 | `GET /api/sleep-reports` | 查询参数，见下表 | 睡眠片段列表 `items` 和分页游标 `next_after` |
 
 上传通过 `/ws` 或 Socket.IO 提供，没有 HTTP 上传接口。
+
+`/api/collectors` 列出曾上报分钟记录或睡眠片段的采集端，以及当前已通过握手 ID 或有效上传识别的 WebSocket 连接。`connected` 在连接断开或服务重启后变为 `false`；旧客户端未上传首批数据时无法识别采集端。`last_sample_at` 来自最近分钟记录的采集时间，可能因补传而早于当前时间；只有睡眠片段时为 `null`。此接口不接受查询参数。
 
 ### 单项数据查询
 
@@ -105,7 +108,7 @@ Socket.IO 业务结果通过 ack 返回。三个业务事件均必须提供 ack 
 
 ### 原生 WebSocket（LSPosed 使用）
 
-连接 `ws://<host>:3000/ws` 或反向代理提供的 `wss://<host>/ws`，升级请求携带 `X-API-Key`。这与 `/socket.io/` 是两个不同协议的入口，原生 WebSocket 客户端不能直接连接 Socket.IO 路径。
+连接 `ws://<host>:3000/ws` 或反向代理提供的 `wss://<host>/ws`，升级请求携带 `X-API-Key`。建议同时携带 `X-Collector-ID`，服务端可在连接建立后立即显示在线状态；未携带时仍可上传，首次成功上传后才会识别在线采集端。这与 `/socket.io/` 是两个不同协议的入口，原生 WebSocket 客户端不能直接连接 Socket.IO 路径。
 
 每个文本消息直接发送下方的上传批次 JSON，无需事件名或 Socket.IO 包装。服务端校验并提交 SQLite 后，发送一个 JSON 回执，例如：
 

@@ -48,6 +48,10 @@ describe("read-only backend proxy", () => {
       );
     }
   });
+  it("permits the collector list without query parameters", () => {
+    assert.equal(parseProxyRequest({ ...input, path: "/api/collectors", query: {} }).url.pathname, "/api/collectors");
+    assert.throws(() => parseProxyRequest({ ...input, path: "/api/collectors", query: { limit: 1 } }));
+  });
   it("rejects pagination and time filters on single-field queries", () => {
     for (const key of ["from", "to", "after", "limit"]) {
       assert.throws(() =>

@@ -87,5 +87,11 @@ export type InfoReading<T = string | number | null> = {
   captured_at: number;
 };
 export type EndpointPath =
-  "/" | "/api/samples" | "/api/sleep-reports" | `/api/info/${InfoType}`;
+  "/" | "/api/collectors" | "/api/samples" | "/api/sleep-reports" | `/api/info/${InfoType}`;
+export type Collector = {
+  collector_id: string;
+  device_key: string | null;
+  last_sample_at: number | null;
+  connected: boolean;
+};
 export type Query = Record<string, string | number>;

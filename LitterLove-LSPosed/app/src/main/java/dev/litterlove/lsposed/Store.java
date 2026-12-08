@@ -37,6 +37,11 @@ public final class Store extends SQLiteOpenHelper implements ReportClient.Storag
     }
     public synchronized String reportUrl(){String url=meta("report_url");return url.isEmpty()&&meta("report_configured").isEmpty()?ReportingDefaults.URL:url;}
     public synchronized String reportApiKey(){return meta("report_configured").isEmpty()?ReportingDefaults.API_KEY:meta("report_api_key");}
+    public synchronized String collectorId(){
+        String id=meta("collector_id");
+        if(id.isEmpty()){id=UUID.randomUUID().toString();meta("collector_id",id);}
+        return id;
+    }
     public synchronized void reportSettings(String address,String key){
         String url=ReportConfig.normalize(address);
         if(!url.isEmpty()&&(key.length()<32||key.length()>4096||java.util.regex.Pattern.compile("\\s").matcher(key).find()))throw new IllegalArgumentException("API Key 需要 32–4096 个无空白字符");
@@ -44,7 +49,7 @@ public final class Store extends SQLiteOpenHelper implements ReportClient.Storag
         try{meta("report_url",url);meta("report_api_key",key);meta("report_configured",1);meta("report_status",url.isEmpty()?"已关闭上报":"等待连接");meta("report_error","");db.setTransactionSuccessful();}finally{db.endTransaction();}
     }
     public synchronized JSONObject pendingReport(String destination)throws JSONException {
-        String collector=meta("collector_id");if(collector.isEmpty()){collector=UUID.randomUUID().toString();meta("collector_id",collector);}
+        String collector=collectorId();
         JSONArray samples=new JSONArray(),reports=new JSONArray();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT s.* FROM samples s LEFT JOIN report_receipts r ON r.destination=? AND r.kind='sample' AND r.row_key=s.bucket WHERE r.row_key IS NULL ORDER BY s.bucket LIMIT 100",new String[]{destination})){while(c.moveToNext())samples.put(object(c));}
         try(Cursor c=getReadableDatabase().rawQuery("SELECT s.* FROM sleep_reports s LEFT JOIN report_receipts r ON r.destination=? AND r.kind='sleep' AND r.row_key=s.id WHERE r.row_key IS NULL OR r.revision<s.last_seen ORDER BY s.last_seen,s.id LIMIT 100",new String[]{destination})){while(c.moveToNext())reports.put(object(c));}
@@ -183,6 +188,8 @@ public final class Store extends SQLiteOpenHelper implements ReportClient.Storag
         JSONObject out = new JSONObject(), metadata = new JSONObject();
         try (Cursor c = db.rawQuery("SELECT name,value FROM meta WHERE name!='report_api_key'", null)) { while (c.moveToNext()) metadata.put(c.getString(0), c.getString(1)); }
         metadata.put("report_url",reportUrl());
+        metadata.put("collector_id",collectorId());
+        metadata.put("report_key_configured",!reportApiKey().isEmpty());
         out.put("meta", metadata); out.put("enabled", enabled()); out.put("now", now); out.put("version", Contract.VERSION);
         out.put("phonePermissions",PhonePermissions.snapshot(context));
         try (Cursor c = db.rawQuery("SELECT * FROM samples ORDER BY bucket DESC LIMIT 1", null)) { out.put("latest", c.moveToFirst() ? object(c) : JSONObject.NULL); }

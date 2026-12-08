@@ -51,6 +51,13 @@ public final class MainActivity extends Activity {
     }
     private WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     public final class UiBridge{
+        @JavascriptInterface public String reportApiKey(){return Store.get(MainActivity.this).reportApiKey();}
+        @JavascriptInterface public void copyReportValue(String kind){runOnUiThread(()->{
+            String value="collector_id".equals(kind)?Store.get(MainActivity.this).collectorId():"api_key".equals(kind)?Store.get(MainActivity.this).reportApiKey():"";
+            if(value.isEmpty()){toast("没有可复制的内容");return;}
+            ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText(kind,value));
+            toast("已复制"+("collector_id".equals(kind)?"采集端 ID":"API Key"));
+        });}
         @JavascriptInterface public String snapshot(int hours){
             try{return Store.get(MainActivity.this).snapshot(hours).put("dark",isDark()).put("batteryUnrestricted",((PowerManager)getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName())).toString();}catch(Throwable e){return "{\"error\":"+JSONObject.quote(e.toString())+"}";}
         }

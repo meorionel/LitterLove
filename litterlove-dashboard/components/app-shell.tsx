@@ -13,6 +13,7 @@ import {
   Settings2,
   ShieldCheck,
   Smartphone,
+  Radio,
 } from "lucide-react";
 import { useConnection } from "./connection-provider";
 import { ConnectionForm } from "./connection-form";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 const navigation = [
   { href: "/", label: "健康概览", icon: LayoutDashboard },
+  { href: "/collectors", label: "采集设备", icon: Radio },
   { href: "/api-docs", label: "API 接口", icon: BookOpen },
   { href: "/settings", label: "连接设置", icon: Settings2 },
 ];

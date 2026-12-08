@@ -10,3 +10,4 @@
 .host-background{margin-top:12px}
 .back-button svg{transform:rotate(180deg)}.server-settings p{overflow-wrap:anywhere}
 .phone-card{margin:16px 0;padding-top:16px}.phone-card .section-heading{margin:0}.phone-card strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.phone-card p,.record-phone{overflow-wrap:anywhere}.phone-card .setting-row{padding:14px 0}.record-info .record-phone{font-size:11px;line-height:1.7;margin-top:5px}
+.credential-row{gap:8px}.credential-value{font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.credential-button{flex-shrink:0;min-height:36px;padding:0 9px;border-radius:10px;background:var(--surface-high);color:var(--primary);font-size:11px;font-weight:600}.credential-button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}

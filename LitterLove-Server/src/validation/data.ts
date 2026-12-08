@@ -39,9 +39,11 @@ export const sleepReportSchema = z.object({
   first_seen: timestamp, last_seen: timestamp,
 }).refine(row => row.end >= row.bed && row.last_seen >= row.first_seen, "Invalid sleep interval or observation times");
 
+export const collectorIdSchema = z.string().trim().min(1).max(128);
+
 export const uploadSchema = z.object({
   version: z.literal(1),
-  collector_id: z.string().trim().min(1).max(128),
+  collector_id: collectorIdSchema,
   samples: z.array(sampleSchema).max(500).default([]),
   sleep_reports: z.array(sleepReportSchema).max(500).default([]),
 }).strict().refine(batch => batch.samples.length + batch.sleep_reports.length > 0, "Empty upload");

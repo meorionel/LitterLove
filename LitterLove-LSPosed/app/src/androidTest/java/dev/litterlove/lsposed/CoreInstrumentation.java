@@ -40,6 +40,7 @@ public final class CoreInstrumentation extends Instrumentation {
             check(db.reportUrl().equals("ws://192.168.31.105:3000/ws"),"editable report address persists and normalizes");
             check(!db.snapshot(24).toString().contains(reportKey),"snapshot must not expose report API key");
             JSONObject pending=db.pendingReport("destination-a");String collector=pending.getString("collector_id");
+            check(db.snapshot(24).getJSONObject("meta").getString("collector_id").equals(collector),"visible collector ID matches upload identity");
             check(pending.getJSONArray("samples").length()==2&&pending.getJSONArray("sleep_reports").length()==2,"pending includes full local history");
             check(db.pendingReport("destination-a").getJSONArray("samples").length()==2,"reading a batch does not mark it uploaded");
             db.acknowledgeReport("destination-a",pending);

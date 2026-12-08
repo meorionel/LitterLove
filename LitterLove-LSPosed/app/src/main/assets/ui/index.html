@@ -75,6 +75,10 @@
  <section id="page-server" class="page server-settings" aria-label="服务器连接" hidden>
   <div class="page-heading"><div class="section-heading"><button class="icon-button back-button" data-nav="settings" aria-label="返回设置"><svg><use href="#i-arrow"/></svg></button><div><p class="eyebrow">设置 · 数据上报</p><h1>服务器连接</h1></div></div></div>
   <article class="settings-card"><button class="setting-row clickable" data-action="reportSettings"><span class="setting-icon"><svg><use href="#i-export"/></svg></span><div><strong>服务器地址与 API Key</strong><p id="report-address">点击配置 ws:// 或 wss:// 地址</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button></article>
+  <h2 class="group-title">本机身份</h2><article class="settings-card">
+   <div class="setting-row credential-row"><div><strong>采集端 ID</strong><p id="report-collector-id" class="credential-value">—</p></div><button class="credential-button" data-credential="copy-id" aria-label="复制采集端 ID">复制</button></div>
+   <div class="setting-row credential-row"><div><strong>API Key</strong><p id="report-key" class="credential-value">未配置</p></div><button id="report-key-toggle" class="credential-button" data-credential="toggle-key" aria-label="显示 API Key">显示</button><button class="credential-button" data-credential="copy-key" aria-label="复制 API Key">复制</button></div>
+  </article>
   <h2 class="group-title">连接状态</h2><article class="settings-card"><div class="setting-row"><div><strong id="report-status">等待配置</strong><p id="report-detail">采集期间自动上报，断线后补传</p></div></div></article>
   <h2 class="group-title">上报说明</h2><article class="settings-card"><div class="setting-row"><div><strong>采集期间自动上报</strong><p>健康读数、手机坐标与前台应用会随本机记录上传。暂停采集后停止连接，断线后自动重连并补传。</p></div></div><div class="setting-row"><div><strong>修改或关闭连接</strong><p>支持 ws:// 与 wss://。保存配置后自动生效；地址留空可关闭上报，更换服务器会重新补传本机记录。</p></div></div></article>
  </section>

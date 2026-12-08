@@ -1,7 +1,7 @@
 'use strict';
 (() => {
  const $=id=>document.getElementById(id), pages=['home','trends','records','settings','server'];
- const state={page:'home',hours:24,metric:'bpm',data:null};
+ const state={page:'home',hours:24,metric:'bpm',data:null,keyVisible:false};
  const titles={bpm:'心率',steps:'累计步数',battery:'手环电量',charging:'充电状态',sleeping:'设备睡眠状态'};
  const units={bpm:'BPM',steps:'步',battery:'%',charging:'',sleeping:''};
  const valid=v=>v!==null&&v!==undefined&&Number.isFinite(Number(v));
@@ -27,6 +27,7 @@
  };
  function navigate(page){
   if(!pages.includes(page))return;
+  if(page!=='server')state.keyVisible=false;
   state.page=page;
   for(const p of pages){const el=$(`page-${p}`);el.hidden=p!==page;el.classList.toggle('active',p===page);}
   const navPage=page==='server'?'settings':page;
@@ -36,6 +37,12 @@
  }
  window.goHome=()=>{if(state.page==='home')return false;navigate(state.page==='server'?'settings':'home');return true;};
  document.addEventListener('click',e=>{
+  const credential=e.target.closest('[data-credential]');if(credential){
+   if(credential.dataset.credential==='toggle-key'){state.keyVisible=!state.keyVisible;renderReportCredentials();}
+   else if(window.LitterLoveNative)window.LitterLoveNative.copyReportValue(credential.dataset.credential==='copy-id'?'collector_id':'api_key');
+   else toast('此操作需要在手机中的 LitterLove 应用内完成');
+   return;
+  }
   const nav=e.target.closest('[data-nav]');if(nav){navigate(nav.dataset.nav);return;}
   const range=e.target.closest('[data-hours]');if(range){state.hours=Number(range.dataset.hours);document.querySelectorAll('[data-hours]').forEach(b=>b.classList.toggle('selected',b===range));window.refreshData();return;}
   const metric=e.target.closest('[data-metric]');if(metric){state.metric=metric.dataset.metric;document.querySelectorAll('[data-metric]').forEach(b=>b.classList.toggle('selected',b===metric));renderTrend();return;}
@@ -73,12 +80,20 @@
   text('diag-firmware',m.firmware||'—');text('diag-host',m.hostVersion||'—');text('diag-sample',r.captured_at?`${date(r.captured_at)} ${time(r.captured_at)}`:'—');
   text('diag-error',m.service_error||m.error||'无');
   text('report-address',m.report_url||'点击配置 ws:// 或 wss:// 地址');
+  renderReportCredentials();
   text('report-status',!d.enabled?'采集暂停 · 上报已停止':m.report_status||'等待连接');
   text('report-detail',m.report_error||(Number(m.report_last_success)?`上次成功 ${date(Number(m.report_last_success))} ${time(Number(m.report_last_success))}`:'采集期间自动上报，断线后补传'));
   text('record-count',num(d.storage?.count||0));const bytes=d.databaseBytes||0;text('database-size',bytes>1048576?`${(bytes/1048576).toFixed(1)} MB`:`${Math.max(0,Math.round(bytes/1024))} KB`);
   if(state.page==='home')chart('home-chart',d.history||[],'bpm',24,d.binMs||60000);
   if(state.page==='trends')renderTrend();
   if(state.page==='records')renderRecords();
+ }
+ function renderReportCredentials(){
+  const m=state.data?.meta||{};
+  text('report-collector-id',m.collector_id||'—');
+  text('report-key',!m.report_key_configured?'未配置':state.keyVisible&&window.LitterLoveNative?window.LitterLoveNative.reportApiKey():'••••••••••••');
+  text('report-key-toggle',state.keyVisible?'隐藏':'显示');
+  $('report-key-toggle').setAttribute('aria-label',state.keyVisible?'隐藏 API Key':'显示 API Key');
  }
  function renderPhone(d,r,now){
   const p=d.phonePermissions||{},coord=coordinates(r),at=r.phone_foreground_at;

@@ -3,11 +3,13 @@ import { infoTypes, type EndpointPath } from "./types";
 
 const paths: EndpointPath[] = [
   "/",
+  "/api/collectors",
   "/api/samples",
   "/api/sleep-reports",
   ...infoTypes.map((type): EndpointPath => `/api/info/${type}`),
 ];
 const infoQueryKeys = new Set(["collector_id", "device_key"]);
+const noQueryKeys = new Set<string>();
 const queryKeys = new Set([
   "collector_id",
   "device_key",
@@ -24,9 +26,9 @@ export function parseProxyRequest(input: unknown) {
   const connection = normalizeConnection(value);
   if (!paths.includes(value.path as EndpointPath))
     throw new Error("仅支持已记录的 HTTP 查询接口与数据字段。");
-  const allowedQueryKeys = (value.path as string).startsWith("/api/info/")
-    ? infoQueryKeys
-    : queryKeys;
+  const allowedQueryKeys = value.path === "/api/collectors" || value.path === "/"
+    ? noQueryKeys
+    : (value.path as string).startsWith("/api/info/") ? infoQueryKeys : queryKeys;
   const url = new URL(
     connection.baseUrl + (value.path === "/" ? "/" : value.path),
   );

@@ -14,6 +14,7 @@ let attempts = 0, connections = 0;
 const retry = Bun.serve({ hostname: "127.0.0.1", port: 0,
   fetch(request, server) {
     assert.equal(request.headers.get("x-api-key"), key);
+    assert.equal(request.headers.get("x-collector-id"), "phone-a");
     connections++;
     if (server.upgrade(request)) return;
     return new Response(null, { status: 426 });
