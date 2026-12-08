@@ -1,0 +1,8 @@
+# Decompiled Xiaomi Health reference project (local analysis only).
+mi-health-3-58-0/
+
+# Local editor and OS files.
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

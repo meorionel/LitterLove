@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="color-scheme" content="light dark"><title>LitterLove-LSPosed</title><link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg class="icon-defs" aria-hidden="true"><defs>
+ <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/><path d="M3 12h4l2-4 4 8 2-4h6"/></symbol>
+ <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></symbol>
+ <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 3v17h17M7 14l4-5 4 3 6-7"/></symbol>
+ <symbol id="i-record" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="19" rx="3"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
+ <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 3-.8 3-2 .9-2.8-.7L2.5 9.5l2 2v2l-2 2 1.9 3.3 2.8-.7 2 .9.8 3h4l.8-3 2-.9 2.8.7 1.9-3.3-2-2v-2l2-2-1.9-3.3-2.8.7-2-.9L14 3Z"/><circle cx="12" cy="12.5" r="3"/></symbol>
+ <symbol id="i-steps" viewBox="0 0 24 24"><path d="M9 3c2 0 3 2.5 2 5L9 13c-1 2-4 2-5 0-1-2 2-10 5-10ZM15 10c2.5 0 5 7 4 9-1 2-4 2-5 0l-2-4c-1-2.5 1-5 3-5Z"/><path d="m4 17 3 1m8 4 3-1"/></symbol>
+ <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="6" width="18" height="12" rx="3"/><path d="M23 10v4M6 10v4m4-4v4m4-4v4"/></symbol>
+ <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-8Z"/></symbol>
+ <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z"/></symbol>
+ <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+ <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8Z"/></symbol>
+ <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+ <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7A9 9 0 1 0 21 14M20 2v6h-6"/></symbol>
+ <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+ <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L20 5"/></symbol>
+ <symbol id="i-watch" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="4"/><path d="m8 6 1-5h6l1 5m-8 12 1 5h6l1-5M9 12h2l1-2 1 4 1-2h2"/></symbol>
+ <symbol id="i-location" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+ <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M9 18h6M8 6h8v8H8Z"/></symbol>
+</defs></svg>
+<main>
+ <header class="app-header"><div class="wordmark"><span class="brand-icon"><svg><use href="#i-heart"/></svg></span><span>LitterLove<span class="brand-label">LSPosed</span></span></div><span class="status-pill" id="status-pill"><i></i><span>等待连接</span></span></header>
+ <section id="page-home" class="page active" aria-label="概览">
+  <div class="page-heading"><div><p class="eyebrow" id="today-date">今日概览</p><h1>今日概览</h1></div><button class="icon-button" data-action="refresh" aria-label="刷新数据"><svg><use href="#i-refresh"/></svg></button></div>
+  <div class="notice" id="activation-notice"><svg><use href="#i-watch"/></svg><div><strong>连接你的手环数据</strong><p>在 NPatch 或 LSPosed 中启用模块，作用域选择<span class="nowrap">小米运动健康</span>，再打开运动健康。</p><button class="text-button" data-action="manager">打开模块管理器 <span>↗</span></button></div></div>
+  <article class="heart-hero">
+   <div class="card-top"><span class="metric-name"><svg><use href="#i-heart"/></svg>心率</span><span class="tonal-label" id="heart-freshness">等待采样</span></div>
+   <div class="hero-main"><div class="hero-reading"><span id="heart-value">—</span><span class="unit">BPM</span></div><svg class="pulse-art" viewBox="0 0 160 70" aria-hidden="true"><path d="M0 37H34L46 26 60 51 78 8 97 65 111 37H160"/></svg></div>
+   <div class="hero-bottom"><span id="heart-caption">开始采集后显示本分钟读数</span><button class="primary-button" id="collection-button" data-action="toggle"><svg><use href="#i-play"/></svg><span>开始采集</span></button></div>
+  </article>
+  <div class="metrics-grid">
+   <article class="metric-card"><span class="metric-name"><svg><use href="#i-steps"/></svg>累计步数</span><div class="metric-reading"><span id="steps-value">—</span><small>步</small></div><p class="metric-note" id="steps-note">等待新读数</p></article>
+   <article class="metric-card"><span class="metric-name"><svg><use href="#i-battery"/></svg>手环电量</span><div class="metric-reading"><span id="battery-value">—</span><small>%</small></div><div class="battery-track"><i id="battery-fill"></i></div></article>
+   <article class="metric-card"><span class="metric-name"><svg><use href="#i-bolt"/></svg>充电状态</span><div class="state-reading" id="charging-value">状态未知</div><p class="metric-note" id="charging-note">等待设备响应</p></article>
+   <article class="metric-card sleep-card"><span class="metric-name"><svg><use href="#i-moon"/></svg>睡眠状态</span><div class="state-reading" id="sleep-value">状态未知</div><p class="metric-note" id="sleep-note">等待睡眠片段</p></article>
+  </div>
+  <article class="settings-card phone-card"><div class="section-heading"><h2>手机信息</h2><button class="text-button" data-nav="settings">权限设置 <svg><use href="#i-arrow"/></svg></button></div><div class="setting-row"><span class="setting-icon"><svg><use href="#i-location"/></svg></span><div><strong id="phone-location-value">等待定位</strong><p id="phone-location-note">开始采集后记录手机坐标</p></div></div><div class="setting-row"><span class="setting-icon"><svg><use href="#i-app"/></svg></span><div><strong id="phone-app-value">等待前台应用</strong><p id="phone-app-note">需要使用情况访问权限</p></div></div></article>
+  <article class="chart-card home-chart"><div class="section-heading"><div><p class="eyebrow">一天的节律</p><h2>心率趋势</h2></div><button class="text-button" data-nav="trends">查看全部 <svg><use href="#i-arrow"/></svg></button></div><div class="chart-host" id="home-chart"></div><div class="chart-footer"><span>最近 24 小时</span><span>缺失读数保留空档</span></div></article>
+  <div class="device-footer"><svg><use href="#i-watch"/></svg><span id="device-label">等待小米运动健康连接</span><span class="local-tag">仅存本机</span></div>
+ </section>
+ <section id="page-trends" class="page" aria-label="趋势" hidden>
+  <div class="page-heading"><div><p class="eyebrow">本机采样 · 趋势分析</p><h1>数据趋势</h1></div></div>
+  <div class="segmented range-control" role="group" aria-label="时间范围"><button data-hours="2">2 小时</button><button data-hours="24" class="selected">24 小时</button><button data-hours="168">7 天</button></div>
+  <div class="metric-tabs" role="group" aria-label="指标"><button data-metric="bpm" class="selected">心率</button><button data-metric="steps">步数</button><button data-metric="battery">电量</button><button data-metric="charging">充电</button><button data-metric="sleeping">睡眠</button></div>
+  <article class="chart-card large-chart"><div class="chart-title"><div><span class="metric-name" id="trend-name">心率</span><div class="trend-summary"><span id="trend-average">—</span><small id="trend-unit">BPM · 范围均值</small></div></div><span class="tonal-label" id="trend-count">0 个读数</span></div><div class="chart-host" id="trend-chart"></div><div class="chart-footer"><span id="trend-range-label">最近 24 小时</span><span id="trend-resolution">每分钟采样</span></div></article>
+  <div class="stats-row"><div><span id="stat-min-name">最低</span><strong id="stat-min">—</strong></div><div><span id="stat-max-name">最高</span><strong id="stat-max">—</strong></div><div><span id="stat-count-name">有效读数</span><strong id="stat-count">0</strong></div></div>
+  <article class="sleep-report"><div class="section-heading"><h2><svg><use href="#i-moon"/></svg>最近睡眠片段</h2><span class="tonal-label" id="report-finished">暂无片段</span></div><div class="sleep-times"><div><span>片段起点</span><strong id="report-start">—</strong></div><span class="sleep-connector"></span><div><span>片段截止</span><strong id="report-end">—</strong></div></div><div class="sleep-timeline" id="sleep-timeline"><i></i></div><p id="report-observed">收到片段后显示更新时间。</p><p class="subtle">未完成片段可在睡眠中同步；它不能单独代表此刻正在睡眠。</p></article>
+ </section>
+ <section id="page-records" class="page" aria-label="记录" hidden>
+  <div class="page-heading"><div><p class="eyebrow">60 秒采样 · 本机存储</p><h1>采样记录</h1></div><button class="icon-button" data-action="export" aria-label="导出 CSV"><svg><use href="#i-export"/></svg></button></div>
+  <div class="storage-summary"><div><strong id="record-count">0</strong><span>本机记录</span></div><div><strong>60<span class="small-unit">秒</span></strong><span>采集间隔</span></div><div><strong id="database-size">0</strong><span>数据库大小</span></div></div>
+  <div class="records-heading"><h2>最近记录</h2><span class="subtle">最多展示 180 条 · 导出包含全部</span></div>
+  <div id="records-list" class="records-list"></div>
+ </section>
+ <section id="page-settings" class="page" aria-label="设置" hidden>
+  <div class="page-heading"><div><p class="eyebrow">按照你的节奏</p><h1>采集设置</h1></div></div>
+  <article class="settings-card"><div class="setting-row"><div><strong>每分钟采集</strong><p>手环数据、手机坐标与前台应用</p></div><button class="switch" id="enabled-switch" role="switch" aria-checked="false" aria-label="每分钟采集" data-action="toggle"><span></span></button></div><div class="setting-row"><div><strong>采集间隔</strong><p>每次保留各项读数的观测时间</p></div><span class="tonal-label">60 秒</span></div><div class="setting-row"><div><strong>测量窗口</strong><p>每分钟开启短时心率测量与定位</p></div><span class="tonal-label">20 秒</span></div></article>
+  <h2 class="group-title">手机数据权限</h2><article class="settings-card"><button class="setting-row clickable" data-action="locationPermission"><span class="setting-icon"><svg><use href="#i-location"/></svg></span><div><strong>定位权限</strong><p id="location-permission-note">允许定位，并在系统设置中选择始终允许</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button><button class="setting-row clickable" data-action="locationSettings"><span class="setting-icon"><svg><use href="#i-location"/></svg></span><div><strong>手机定位开关</strong><p id="location-switch-note">检查系统定位是否开启</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button><button class="setting-row clickable" data-action="usagePermission"><span class="setting-icon"><svg><use href="#i-app"/></svg></span><div><strong>使用情况访问权限</strong><p id="usage-permission-note">允许后可记录当前前台应用</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button></article>
+  <h2 class="group-title">连接与后台</h2>
+  <article class="settings-card"><button class="setting-row clickable" data-action="openHost"><span class="setting-icon"><svg><use href="#i-watch"/></svg></span><div><strong>打开小米运动健康</strong><p id="host-status">连接手环，并保持后台运行</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button><button class="setting-row clickable" data-action="manager"><span class="setting-icon"><svg><use href="#i-settings"/></svg></span><div><strong>模块作用域</strong><p>NPatch / LSPosed · 小米运动健康</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button><button class="setting-row clickable" data-action="batterySettings"><span class="setting-icon"><svg><use href="#i-battery"/></svg></span><div><strong>后台运行设置</strong><p id="battery-setting-note">允许运动健康与本应用后台运行</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button></article>
+  <article class="settings-card host-background"><button class="setting-row clickable" data-action="hostSettings"><span class="setting-icon"><svg><use href="#i-watch"/></svg></span><div><strong>运动健康后台设置</strong><p>在应用详情中完全允许后台行为</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button></article>
+  <h2 class="group-title">数据管理</h2><article class="settings-card"><button class="setting-row clickable" data-action="export"><span class="setting-icon"><svg><use href="#i-export"/></svg></span><div><strong>导出全部记录</strong><p>CSV 文件，保存到你选择的位置</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button><button class="setting-row clickable" data-action="clear"><span class="setting-icon"><svg><use href="#i-record"/></svg></span><div><strong>清空本机记录</strong><p>暂停采集后操作，需再次确认</p></div><svg class="chevron"><use href="#i-arrow"/></svg></button></article>
+  <h2 class="group-title">运行状态</h2><article class="diagnostics"><dl><dt>模块连接</dt><dd id="diag-hook">等待连接</dd><dt>手环固件</dt><dd id="diag-firmware">—</dd><dt>运动健康</dt><dd id="diag-host">—</dd><dt>最近采样</dt><dd id="diag-sample">—</dd><dt>最近问题</dt><dd id="diag-error">无</dd></dl></article>
+  <div class="about"><span class="brand-icon"><svg><use href="#i-heart"/></svg></span><strong>LitterLove-LSPosed</strong><span>1.1.1 · 采集记录仅保存在手机</span></div>
+ </section>
+</main>
+<nav class="floating-nav" aria-label="主导航"><span class="nav-indicator"></span><button class="selected" data-nav="home" aria-current="page"><svg><use href="#i-home"/></svg><span>概览</span></button><button data-nav="trends"><svg><use href="#i-chart"/></svg><span>趋势</span></button><button data-nav="records"><svg><use href="#i-record"/></svg><span>记录</span></button><button data-nav="settings"><svg><use href="#i-settings"/></svg><span>设置</span></button></nav>
+<div id="toast" role="status"></div><script src="app.js"></script>
+</body></html>
