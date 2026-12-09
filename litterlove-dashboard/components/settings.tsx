@@ -46,7 +46,7 @@ export default function SettingsPage() {
                 {
                   icon: Server,
                   title: "服务地址",
-                  text: "默认服务端口为 3000。部署到其他机器时，填写 Next.js 运行环境能访问的地址；localhost 指向仪表盘所在的机器。",
+                  text: "首次连接可通过环境变量预填服务地址。部署到其他机器时，填写 Next.js 运行环境能访问的地址；localhost 指向仪表盘所在的机器。",
                 },
                 {
                   icon: KeyRound,

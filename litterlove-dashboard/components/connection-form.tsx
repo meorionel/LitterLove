@@ -85,8 +85,10 @@ export function ConnectionForm({
               name="baseUrl"
               type="url"
               required
-              placeholder="http://localhost:3000"
-              defaultValue={initial?.baseUrl ?? "http://localhost:3000"}
+              placeholder="https://server.example.com"
+              defaultValue={
+                initial?.baseUrl ?? process.env.NEXT_PUBLIC_LITTERLOVE_SERVER_URL ?? ""
+              }
               className="h-11 pl-10"
               autoComplete="url"
             />

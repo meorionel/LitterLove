@@ -8,6 +8,7 @@
 
 ```sh
 bun install --frozen-lockfile
+cp .env.example .env.local
 bun run dev
 ```
 
@@ -15,11 +16,13 @@ bun run dev
 
 首次进入需要填写：
 
-- **服务地址**：默认 `http://localhost:3000`，支持 HTTP、HTTPS 与反向代理路径前缀。该地址由 Next.js 服务端访问；容器环境下的 localhost 指向仪表盘容器，请填写容器间可访问的地址。
+- **服务地址**：首次连接由 `NEXT_PUBLIC_LITTERLOVE_SERVER_URL` 预填，未设置时需手动填写；示例配置为 `http://localhost:3000`。支持 HTTP、HTTPS 与反向代理路径前缀。该地址由 Next.js 服务端访问；容器环境下的 localhost 指向仪表盘容器，请设置容器间可访问的地址。已有浏览器连接配置优先于环境变量。
 - **API Key**：从 LitterLove-Server 首次启动日志的 `API Key (first startup):` 后复制。密钥由服务端保存到 SQLite，不会在后续启动时重复打印。
 - **设备标识**：可选，填写后按 `device_key` 精确筛选。
 
 仪表盘默认查看所有采集端，无需填写采集端 ID，已有配置中的采集端限制也会自动忽略。保存前会调用健康检查与分钟记录查询验证连接。默认使用 `sessionStorage`，关闭标签页后需要重新配置；开启“记住此连接”后使用 `localStorage`。连接设置中可修改配置或清除两种存储。浏览器存储中的密钥可被同源脚本读取，请仅在可信的个人设备上记住连接。
+
+`NEXT_PUBLIC_LITTERLOVE_SERVER_URL` 会在 `bun run build` 时写入浏览器代码。生产部署请在构建前设置该变量；修改变量后需要重新构建。它只预填地址，API Key 仍由用户输入。
 
 ## 页面
 
