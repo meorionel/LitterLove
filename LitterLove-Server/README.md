@@ -21,6 +21,36 @@
 
 所有启动命令均应在 `LitterLove-Server` 目录执行。容器部署时，将数据库所在目录挂载为持久卷。
 
+### 一键 SSH 部署（PM2）
+
+服务器需预先安装 Bun（1.3.13 或更高版本）、Node.js 和 PM2，并确保部署用户能通过 SSH 登录、能写入部署目录。本机需有 `bash`、`ssh` 和 `rsync`。脚本不会配置 Nginx。
+
+```bash
+cd LitterLove-Server
+cp .deploy.env.example .deploy.env
+# 编辑 .deploy.env 中的服务器 IP、用户和部署目录
+# 编辑 .env 中的 HOST、PORT、DATABASE_PATH 等服务端配置
+./deploy.sh
+```
+
+如需使用其他部署配置文件，可执行 `DEPLOY_CONFIG_FILE=/path/to/config ./deploy.sh`。`.deploy.env` 支持以下变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `DEPLOY_HOST` | 必填，服务器 IP 或主机名 |
+| `DEPLOY_USER` | 必填，SSH 登录用户，也是 PM2 运行用户 |
+| `DEPLOY_DIR` | 必填，服务器上的绝对部署目录，不能是 `/` |
+| `DEPLOY_PORT` | SSH 端口，默认 `22` |
+| `DEPLOY_SSH_KEY` | 可选，SSH 私钥路径；省略时使用 SSH 默认身份 |
+| `DEPLOY_PM2_NAME` | PM2 进程名，默认 `litterlove-server` |
+| `DEPLOY_APP_ENV_FILE` | 要上传的服务端环境变量文件，默认本目录的 `.env` |
+
+每次部署只同步 `src/`、`package.json`、`bun.lock` 和指定的服务端环境变量文件。脚本在服务器执行 `bun install --frozen-lockfile --production`，然后启动或重启 PM2 进程并执行 `pm2 save`。服务器上的 `data/` 和其他文件不会被同步或删除。使用默认相对数据库路径时，数据库保存在部署目录的 `data/` 中；如使用自定义路径，请确保该路径持久且部署用户可写。
+
+首次部署后，要让 PM2 在服务器重启时自动恢复进程，需在服务器上以同一部署用户执行一次 `pm2 startup`，按它打印的命令完成系统服务安装，然后执行 `pm2 save`。首次启动生成的 API Key 可通过服务器上的 `pm2 logs litterlove-server` 查看（自定义进程名时替换名称）；日志含明文密钥，请限制访问权限。
+
+如果部署时报 `Permission denied (password)`，仅在本机配置私钥还不够，需将对应公钥加入服务器上 `DEPLOY_USER` 用户的 `~/.ssh/authorized_keys`，并确保 SSH 服务允许公钥认证。脚本指定 `DEPLOY_SSH_KEY` 时会只尝试该密钥，并在认证失败时停止，不会传输文件。
+
 ### 配置项
 
 | 环境变量 | 默认值 | 说明 |
